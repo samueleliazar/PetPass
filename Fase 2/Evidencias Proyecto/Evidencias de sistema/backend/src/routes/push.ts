@@ -26,3 +26,16 @@ pushRouter.put('/token', requiereAuth, async (req, res) => {
 
   res.json({ ok: true });
 });
+
+// HU02: al cerrar sesión, la app pide quitar el token de este teléfono
+// para que no le sigan llegando avisos de la cuenta que se cerró
+pushRouter.delete('/token', requiereAuth, async (req, res) => {
+  const token = req.body?.token;
+  if (typeof token !== 'string' || !FORMATO_TOKEN.test(token)) {
+    res.status(400).json({ error: 'Token de push inválido' });
+    return;
+  }
+
+  await Tutor.updateOne({ _id: res.locals.tutorId }, { $pull: { tokens_push: token } });
+  res.json({ ok: true });
+});
