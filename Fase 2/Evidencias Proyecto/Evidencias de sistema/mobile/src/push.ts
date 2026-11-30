@@ -52,6 +52,27 @@ export async function registrarPush() {
     console.log('No se pudo registrar el push:', e);
   }
 }
+
+
+// HU02: al cerrar sesión, quita el token de este teléfono en el backend.
+// Debe llamarse ANTES de borrar la sesión, porque la ruta necesita el JWT.
+export async function quitarPush() {
+  if (!Notifications || Platform.OS !== 'android') return;
+
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') return; // si nunca dio permiso, no hay token registrado
+
+    const projectId = Constants.expoConfig?.extra?.eas?.projectId;
+    const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
+
+    await api('/push/token', { metodo: 'DELETE', cuerpo: { token } });
+  } catch (e) {
+    // Sin internet u otro error: la sesión se cierra igual
+    console.log('No se pudo quitar el push:', e);
+  }
+}
+
 // Para no abrir dos veces la misma notificación
 let ultimaAtendida: string | null = null;
 
