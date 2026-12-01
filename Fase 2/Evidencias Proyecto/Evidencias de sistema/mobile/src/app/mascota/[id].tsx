@@ -8,11 +8,14 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
-  Image
+  Image,
 } from 'react-native';
 import { Stack, router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { api, borrarToken, ErrorApi, subirArchivo } from '../../api';
 import { elegirFoto } from '../../elegirFoto';
+import { colores, espacio, radio, tarjeta } from '../../tema';
+import { BotonFlotante } from '../../componentes/BotonFlotante';
+import { PrimerosPasos } from '../../componentes/PrimerosPasos';
 
 type Ficha = {
   _id: string;
@@ -25,7 +28,7 @@ type Ficha = {
   alergias: string[];
   condiciones_criticas: string[];
   estado_extraviado: boolean;
-  foto_temporal?: string | null
+  foto_temporal?: string | null;
 };
 
 type Evento = {
@@ -41,6 +44,12 @@ type Evento = {
   peso_kg?: number;
   id_documento?: string | null;
 };
+
+type EstadoMedalla =
+  | { activa: false }
+  | { activa: true; uuid_placa: string; fecha_vinculacion: string; url_emergencia: string };
+
+type Pestana = 'salud' | 'seguridad';
 
 const FILTROS = ['Todos', 'Vacuna', 'Tratamiento', 'Receta', 'Peso', 'Control'] as const;
 type Filtro = (typeof FILTROS)[number];
@@ -62,19 +71,57 @@ function fecha(iso?: string | null) {
 function textoEdad(edad: Ficha['edad']) {
   if (!edad) return '';
   if (edad.anios === 0) return `${edad.meses} ${edad.meses === 1 ? 'mes' : 'meses'}`;
-  return `${edad.anios} ${edad.anios === 1 ? 'año' : 'años'}${edad.meses ? ` y ${edad.meses} ${edad.meses === 1 ? 'mes' : 'meses'}` : ''}`;
+  return `${edad.anios} ${edad.anios === 1 ? 'año' : 'años'}`;
+}
+
+// Una fila del resumen: ícono, título chico y valor
+function FilaResumen(props: { icono: string; titulo: string; valor: string; destacado?: boolean }) {
+  return (
+    <View style={estilos.filaResumen}>
+      <Text style={estilos.iconoFila}>{props.icono}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={estilos.tituloResumen}>{props.titulo}</Text>
+        <Text style={[estilos.valorResumen, props.destacado && { color: colores.aviso }]}>{props.valor}</Text>
+      </View>
+    </View>
+  );
+}
+
+// Una fila de la pestaña "Medalla y seguridad": lleva a otra pantalla
+function FilaAccion(props: {
+  icono: string;
+  texto: string;
+  detalle?: string;
+  peligro?: boolean;
+  ultima?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable style={[estilos.filaAccion, props.ultima && { borderBottomWidth: 0 }]} onPress={props.onPress}>
+      <Text style={estilos.iconoFila}>{props.icono}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={[estilos.textoAccion, props.peligro && { color: colores.peligro }]}>{props.texto}</Text>
+        {props.detalle ? <Text style={estilos.detalleAccion}>{props.detalle}</Text> : null}
+      </View>
+      <Text style={estilos.chevron}>›</Text>
+    </Pressable>
+  );
 }
 
 export default function FichaMascota() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [ficha, setFicha] = useState<Ficha | null>(null);
-  const [eventos, setEventos] = useState<Evento[]>([]);
+  const [eventos, setEventos] = useState<Evento[]>([]); // historial con el filtro elegido
+  const [todos, setTodos] = useState<Evento[]>([]); // historial completo, para el resumen
+  const [medalla, setMedalla] = useState<EstadoMedalla | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('Todos');
+  const [pestana, setPestana] = useState<Pestana>('salud');
   const [cargando, setCargando] = useState(true);
   const [cargandoEventos, setCargandoEventos] = useState(false);
   const [error, setError] = useState('');
   const [subiendoFoto, setSubiendoFoto] = useState(false);
-    // Cada vez que la pantalla vuelve a verse (por ejemplo, después de registrar algo), recargamos
+
+  // Cada vez que la pantalla vuelve a verse (por ejemplo, después de registrar algo), recargamos
   const [recarga, setRecarga] = useState(0);
   useFocusEffect(
     useCallback(() => {
@@ -91,15 +138,21 @@ export default function FichaMascota() {
     setError(e instanceof Error ? e.message : 'Ocurrió un error');
   }
 
-  // Datos de la ficha (una vez)
+  // Ficha, historial completo (para el resumen) y estado de la medalla
   useEffect(() => {
     api<Ficha>(`/mascotas/${id}`)
       .then(setFicha)
       .catch(manejarError)
       .finally(() => setCargando(false));
+    api<{ total: number; eventos: Evento[] }>(`/mascotas/${id}/eventos`)
+      .then((r) => setTodos(r.eventos))
+      .catch(() => {});
+    api<EstadoMedalla>(`/mascotas/${id}/medalla`)
+      .then(setMedalla)
+      .catch(() => setMedalla(null));
   }, [id, recarga]);
 
-  // Historial (cada vez que cambia el filtro) → usa el filtro del backend (HU09)
+  // Historial filtrado (HU09: usa el filtro del backend)
   useEffect(() => {
     setCargandoEventos(true);
     const consulta = filtro === 'Todos' ? '' : `?tipo=${filtro}`;
@@ -110,15 +163,22 @@ export default function FichaMascota() {
   }, [id, filtro, recarga]);
 
   if (cargando) {
-    return <ActivityIndicator size="large" color="#2e7d32" style={{ marginTop: 40 }} />;
+    return <ActivityIndicator size="large" color={colores.primario} style={{ marginTop: 40 }} />;
   }
-
   if (!ficha) {
     return <Text style={estilos.error}>{error || 'No se encontró la mascota'}</Text>;
   }
 
+  // ---- Datos calculados para el resumen y los primeros pasos ----
   const tieneAlertas = ficha.alergias.length > 0 || ficha.condiciones_criticas.length > 0;
- // HU05 / HU21: foto de perfil
+  const hoy = new Date().toISOString().slice(0, 10);
+  const proxima = todos
+    .filter((e) => e.fecha_proxima_dosis && e.fecha_proxima_dosis.slice(0, 10) >= hoy)
+    .sort((a, b) => a.fecha_proxima_dosis!.localeCompare(b.fecha_proxima_dosis!))[0];
+  const tieneVacuna = todos.some((e) => e.tipo_registro === 'Vacuna');
+  const medallaActiva = medalla?.activa === true;
+
+  // HU05 / HU21: foto de perfil
   async function subirFoto(origen: 'camara' | 'galeria') {
     const uri = await elegirFoto(origen, { anchoMaximo: 800, cuadrada: true });
     if (!uri) return;
@@ -145,6 +205,182 @@ export default function FichaMascota() {
       { text: 'Cancelar', style: 'cancel' },
     ]);
   }
+
+  const pasos = [
+    { texto: 'Agrega una foto', hecho: !!ficha.foto_temporal, onPress: cambiarFoto },
+    {
+      texto: 'Registra su última vacuna',
+      hecho: tieneVacuna,
+      onPress: () => router.push({ pathname: '/nuevo-evento', params: { id: ficha._id } }),
+    },
+    {
+      texto: 'Vincula su medalla NFC/QR',
+      hecho: medallaActiva,
+      onPress: () => router.push({ pathname: '/medalla', params: { id: ficha._id } }),
+    },
+  ];
+
+  const cabecera = (
+    <View>
+      {ficha.estado_extraviado && (
+        <Pressable
+          style={estilos.bannerExtravio}
+          onPress={() => router.push({ pathname: '/extravio', params: { id: ficha._id } })}
+        >
+          <Text style={estilos.bannerTexto}>🚨 Reportada como extraviada</Text>
+          <Text style={estilos.bannerSubtexto}>Toca para ver o editar el aviso</Text>
+        </Pressable>
+      )}
+
+      {/* Cabecera: foto, datos y estado */}
+      <View style={[estilos.tarjeta, estilos.cabecera]}>
+        <Pressable onPress={cambiarFoto} disabled={subiendoFoto} style={estilos.fotoCaja}>
+          {subiendoFoto ? (
+            <ActivityIndicator color={colores.primario} />
+          ) : ficha.foto_temporal ? (
+            <Image source={{ uri: ficha.foto_temporal }} style={estilos.foto} />
+          ) : (
+            <Text style={{ fontSize: 40 }}>🐾</Text>
+          )}
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Text style={estilos.nombre}>{ficha.nombre}</Text>
+          <Text style={estilos.detalle}>
+            {ficha.especie}
+            {ficha.id_raza ? ` · ${ficha.id_raza.nombre}` : ''}
+          </Text>
+          <Text style={estilos.detalle}>
+            {textoEdad(ficha.edad)}
+            {ficha.peso_actual != null ? ` · ${ficha.peso_actual} kg` : ''}
+          </Text>
+          <View style={[estilos.estado, ficha.estado_extraviado ? estilos.estadoPerdida : estilos.estadoCasa]}>
+            <Text
+              style={[
+                estilos.estadoTexto,
+                { color: ficha.estado_extraviado ? colores.peligro : colores.primarioOscuro },
+              ]}
+            >
+              {ficha.estado_extraviado ? 'Extraviada' : 'En casa'}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      <PrimerosPasos nombre={ficha.nombre} pasos={pasos} />
+
+      {/* HU08: condiciones críticas y alergias, destacadas */}
+      {tieneAlertas && (
+        <View style={estilos.tarjetaAlerta}>
+          {ficha.condiciones_criticas.length > 0 && (
+            <>
+              <Text style={estilos.tituloAlerta}>⚠️ Condiciones críticas</Text>
+              {ficha.condiciones_criticas.map((c) => (
+                <Text key={c} style={estilos.itemAlerta}>• {c}</Text>
+              ))}
+            </>
+          )}
+          {ficha.alergias.length > 0 && (
+            <>
+              <Text style={[estilos.tituloAlerta, { marginTop: espacio.s }]}>Alergias</Text>
+              {ficha.alergias.map((a) => (
+                <Text key={a} style={estilos.itemAlerta}>• {a}</Text>
+              ))}
+            </>
+          )}
+        </View>
+      )}
+
+      {/* Resumen */}
+      <View style={estilos.tarjeta}>
+        <FilaResumen
+          icono="💉"
+          titulo="Próxima dosis"
+          valor={proxima ? `${proxima.nombre} · ${fecha(proxima.fecha_proxima_dosis)}` : 'Sin dosis pendientes'}
+          destacado={!!proxima}
+        />
+        <FilaResumen icono="🏷️" titulo="Medalla" valor={medallaActiva ? 'Vinculada' : 'Sin vincular'} />
+        {!tieneAlertas && <FilaResumen icono="✅" titulo="Alergias y condiciones" valor="Ninguna registrada" />}
+      </View>
+
+      {/* Pestañas */}
+      <View style={estilos.pestanas}>
+        {(['salud', 'seguridad'] as const).map((p) => (
+          <Pressable
+            key={p}
+            onPress={() => setPestana(p)}
+            style={[estilos.pestana, pestana === p && estilos.pestanaActiva]}
+          >
+            <Text style={[estilos.pestanaTexto, pestana === p && estilos.pestanaTextoActiva]}>
+              {p === 'salud' ? 'Salud' : 'Medalla y seguridad'}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {pestana === 'salud' ? (
+        <>
+          <View style={estilos.accesos}>
+            <Pressable
+              style={estilos.acceso}
+              onPress={() => router.push({ pathname: '/por-clinica', params: { id: ficha._id } })}
+            >
+              <Text style={estilos.accesoTexto}>🏥 Por clínica</Text>
+            </Pressable>
+            <Pressable
+              style={estilos.acceso}
+              onPress={() => router.push({ pathname: '/documentos', params: { id: ficha._id } })}
+            >
+              <Text style={estilos.accesoTexto}>📄 Carnets</Text>
+            </Pressable>
+          </View>
+
+          {/* HU09: filtros del historial */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: espacio.m }}>
+            {FILTROS.map((f) => (
+              <Pressable
+                key={f}
+                onPress={() => setFiltro(f)}
+                style={[estilos.chip, filtro === f && estilos.chipActivo]}
+              >
+                <Text style={[estilos.chipTexto, filtro === f && estilos.chipTextoActivo]}>{f}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          {cargandoEventos && <ActivityIndicator color={colores.primario} style={{ marginBottom: espacio.m }} />}
+          {error ? <Text style={estilos.error}>{error}</Text> : null}
+        </>
+      ) : (
+        <View style={[estilos.tarjeta, { paddingVertical: espacio.xs }]}>
+          <FilaAccion
+            icono="🏷️"
+            texto="Medalla"
+            detalle={medallaActiva ? 'Vinculada · reemplazar o desvincular' : 'Vincula la medalla NFC/QR'}
+            onPress={() => router.push({ pathname: '/medalla', params: { id: ficha._id } })}
+          />
+          <FilaAccion
+            icono="📡"
+            texto="Escaneos de la medalla"
+            detalle="Cuándo y cómo la escanearon"
+            onPress={() => router.push({ pathname: '/escaneos', params: { id: ficha._id } })}
+          />
+          <FilaAccion
+            icono="🔒"
+            texto="Privacidad de la ficha pública"
+            detalle="Qué ve quien encuentra a tu mascota"
+            onPress={() => router.push({ pathname: '/privacidad', params: { id: ficha._id } })}
+          />
+          <FilaAccion
+            icono="🚨"
+            texto={ficha.estado_extraviado ? 'Ver aviso de extravío' : 'Reportar extravío'}
+            peligro
+            ultima
+            onPress={() => router.push({ pathname: '/extravio', params: { id: ficha._id } })}
+          />
+        </View>
+      )}
+    </View>
+  );
+
   return (
     <View style={estilos.contenedor}>
       <Stack.Screen
@@ -155,147 +391,22 @@ export default function FichaMascota() {
               onPress={() => router.push({ pathname: '/editar-mascota', params: { id: ficha._id } })}
               hitSlop={10}
             >
-              <Text style={{ color: '#2e7d32', fontSize: 16, fontWeight: '600' }}>Editar</Text>
+              <Text style={{ color: colores.primario, fontSize: 16, fontWeight: '600' }}>Editar</Text>
             </Pressable>
           ),
         }}
       />
 
       <FlatList
-        data={eventos}
+        data={pestana === 'salud' ? eventos : []}
         keyExtractor={(e) => e._id}
-        contentContainerStyle={{ padding: 16 }}
-        ListHeaderComponent={
-          <View>
-            {ficha.estado_extraviado && (
-              <Pressable
-                style={estilos.bannerExtravio}
-                onPress={() => router.push({ pathname: '/extravio', params: { id: ficha._id } })}
-              >
-                <Text style={estilos.bannerTexto}>🚨 Reportada como extraviada</Text>
-                <Text style={estilos.bannerSubtexto}>Toca para ver o editar el aviso</Text>
-              </Pressable>
-            )}
-
-            {/* Datos generales */}
-            <View style={estilos.tarjeta}>
-                            <Pressable onPress={cambiarFoto} disabled={subiendoFoto} style={estilos.fotoCaja}>
-                {subiendoFoto ? (
-                  <ActivityIndicator color="#2e7d32" />
-                ) : ficha.foto_temporal ? (
-                  <Image source={{ uri: ficha.foto_temporal }} style={estilos.foto} />
-                ) : (
-                  <Text style={{ fontSize: 48 }}>🐾</Text>
-                )}
-              </Pressable>
-              <Text style={estilos.cambiarFoto}>
-                {ficha.foto_temporal ? 'Cambiar foto' : 'Agregar foto'}
-              </Text>
-              <Text style={estilos.detalle}>
-                {ficha.especie}
-                {ficha.id_raza ? ` · ${ficha.id_raza.nombre}` : ''}
-              </Text>
-              <Text style={estilos.detalle}>
-                {textoEdad(ficha.edad)} · nació el {fecha(ficha.fecha_nacimiento)}
-              </Text>
-              {ficha.peso_actual != null && (
-                <Text style={estilos.detalle}>Peso actual: {ficha.peso_actual} kg</Text>
-              )}
-            </View>
-            
-            {!ficha.estado_extraviado && (
-              <Pressable
-                style={estilos.botonReportar}
-                onPress={() => router.push({ pathname: '/extravio', params: { id: ficha._id } })}
-              >
-                <Text style={estilos.botonReportarTexto}>🚨 Reportar extravío</Text>
-              </Pressable>
-            )}
-            <Pressable
-              style={estilos.botonPrivacidad}
-              onPress={() => router.push({ pathname: '/privacidad', params: { id: ficha._id } })}
-            >
-              <Text style={estilos.textoPrivacidad}>🔒 Privacidad de la ficha pública</Text>
-            </Pressable>
-            <Pressable
-              style={estilos.botonPrivacidad}
-              onPress={() => router.push({ pathname: '/medalla', params: { id: ficha._id } })}
-            >
-              <Text style={estilos.textoPrivacidad}>🏷️ Medalla</Text>
-            </Pressable>
-            <Pressable
-              style={estilos.botonPrivacidad}
-              onPress={() => router.push({ pathname: '/escaneos', params: { id: ficha._id } })}
-            >
-              <Text style={estilos.textoPrivacidad}>📡 Escaneos de la medalla</Text>
-            </Pressable>
-            <Pressable
-              style={estilos.botonPrivacidad}
-              onPress={() => router.push({ pathname: '/por-clinica', params: { id: ficha._id } })}
-            >
-              <Text style={estilos.textoPrivacidad}>🏥 Historial por clínica</Text>
-            </Pressable>
-            <Pressable
-              style={estilos.botonPrivacidad}
-              onPress={() => router.push({ pathname: '/documentos', params: { id: ficha._id } })}
-            >
-              <Text style={estilos.textoPrivacidad}>📄 Carnets y documentos</Text>
-            </Pressable>
-  
-            {/* HU08: alergias y condiciones críticas, destacadas */}
-            {tieneAlertas ? (
-              <View style={estilos.tarjetaAlerta}>
-                {ficha.condiciones_criticas.length > 0 && (
-                  <>
-                    <Text style={estilos.tituloAlerta}>⚠️ Condiciones críticas</Text>
-                    {ficha.condiciones_criticas.map((c) => (
-                      <Text key={c} style={estilos.itemAlerta}>• {c}</Text>
-                    ))}
-                  </>
-                )}
-                {ficha.alergias.length > 0 && (
-                  <>
-                    <Text style={[estilos.tituloAlerta, { marginTop: 8 }]}>Alergias</Text>
-                    {ficha.alergias.map((a) => (
-                      <Text key={a} style={estilos.itemAlerta}>• {a}</Text>
-                    ))}
-                  </>
-                )}
-              </View>
-            ) : (
-              <Text style={estilos.sinAlertas}>Sin alergias ni condiciones críticas registradas</Text>
-            )}
-
-            {/* HU09: filtros del historial */}
-              <View style={estilos.filaSeccion}>
-                <Text style={estilos.seccion}>Historial clínico</Text>
-                <Pressable
-                  onPress={() => router.push({ pathname: '/nuevo-evento', params: { id: ficha._id } })}
-                  style={estilos.botonRegistrar}
-                >
-                  <Text style={estilos.botonRegistrarTexto}>＋ Registrar</Text>
-                </Pressable>
-              </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-              {FILTROS.map((f) => (
-                <Pressable
-                  key={f}
-                  onPress={() => setFiltro(f)}
-                  style={[estilos.chip, filtro === f && estilos.chipActivo]}
-                >
-                  <Text style={[estilos.chipTexto, filtro === f && estilos.chipTextoActivo]}>{f}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-
-            {cargandoEventos && <ActivityIndicator color="#2e7d32" style={{ marginBottom: 12 }} />}
-            {error ? <Text style={estilos.error}>{error}</Text> : null}
-          </View>
-        }
+        contentContainerStyle={{ padding: espacio.l, paddingBottom: 120 }}
+        ListHeaderComponent={cabecera}
         ListEmptyComponent={
-          !cargandoEventos ? (
+          pestana === 'salud' && !cargandoEventos ? (
             <Text style={estilos.vacio}>
-              No hay registros{filtro !== 'Todos' ? ` de tipo ${filtro}` : ''}.
+              No hay registros{filtro !== 'Todos' ? ` de tipo ${filtro}` : ''}. Usa «+ Registrar» para agregar
+              el primero.
             </Text>
           ) : undefined
         }
@@ -341,78 +452,103 @@ export default function FichaMascota() {
           </View>
         )}
       />
+
+      {pestana === 'salud' && (
+        <BotonFlotante
+          opciones={[
+            {
+              icono: '📝',
+              texto: 'Registro manual',
+              descripcion: 'Vacuna, tratamiento, receta, control o peso',
+              onPress: () => router.push({ pathname: '/nuevo-evento', params: { id: ficha._id } }),
+            },
+            {
+              icono: '📷',
+              texto: 'Escanear carnet',
+              descripcion: 'La app lee el carnet y tú revisas los datos',
+              onPress: () => router.push({ pathname: '/escanear', params: { id: ficha._id } }),
+            },
+          ]}
+        />
+      )}
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
-  contenedor: { flex: 1, backgroundColor: '#f5f5f5' },
-  tarjeta: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 12 },
-  detalle: { color: '#555', marginTop: 4 },
-  bannerExtravio: { backgroundColor: '#c62828', borderRadius: 12, padding: 12, marginBottom: 12 },
-  bannerTexto: { color: '#fff', fontWeight: 'bold', textAlign: 'center' },
+  contenedor: { flex: 1, backgroundColor: colores.fondo },
+  tarjeta: { ...tarjeta },
+  error: { color: colores.peligro, textAlign: 'center', margin: espacio.l },
+  detalle: { color: colores.textoSecundario, marginTop: 2, fontSize: 14 },
+
+  bannerExtravio: { backgroundColor: colores.peligro, borderRadius: radio.m, padding: espacio.m, marginBottom: espacio.m },
+  bannerTexto: { color: '#fff', fontWeight: 'bold', textAlign: 'center', fontSize: 16 },
+  bannerSubtexto: { color: colores.peligroClaro, textAlign: 'center', marginTop: 4, fontSize: 13 },
+
+  cabecera: { flexDirection: 'row', alignItems: 'center', gap: espacio.l },
+  fotoCaja: {
+    width: 88, height: 88, borderRadius: 44, backgroundColor: colores.primarioClaro,
+    alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+  },
+  foto: { width: 88, height: 88 },
+  nombre: { fontSize: 22, fontWeight: '700', color: colores.texto },
+  estado: { alignSelf: 'flex-start', borderRadius: radio.total, paddingHorizontal: 10, paddingVertical: 3, marginTop: espacio.s },
+  estadoCasa: { backgroundColor: colores.primarioClaro },
+  estadoPerdida: { backgroundColor: colores.peligroClaro },
+  estadoTexto: { fontSize: 12, fontWeight: '700' },
+
   tarjetaAlerta: {
-    backgroundColor: '#fff3e0',
-    borderLeftWidth: 5,
-    borderLeftColor: '#e65100',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
+    backgroundColor: colores.avisoClaro, borderLeftWidth: 5, borderLeftColor: '#e65100',
+    borderRadius: radio.m, padding: espacio.l, marginBottom: espacio.m,
   },
   tituloAlerta: { fontWeight: 'bold', color: '#e65100', fontSize: 16 },
   itemAlerta: { color: '#4e342e', marginTop: 4, fontSize: 15 },
-  sinAlertas: { color: '#777', marginBottom: 12, textAlign: 'center' },
-  seccion: { fontSize: 18, fontWeight: 'bold', marginTop: 8, marginBottom: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: '#2e7d32',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    marginRight: 8,
+
+  filaResumen: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
+  iconoFila: { fontSize: 22, width: 36 },
+  tituloResumen: { fontSize: 12, color: colores.textoSecundario },
+  valorResumen: { fontSize: 15, fontWeight: '600', color: colores.texto },
+
+  pestanas: {
+    flexDirection: 'row', backgroundColor: colores.borde, borderRadius: radio.m,
+    padding: 3, marginBottom: espacio.m,
   },
-  chipActivo: { backgroundColor: '#2e7d32' },
-  chipTexto: { color: '#2e7d32' },
+  pestana: { flex: 1, paddingVertical: 10, borderRadius: radio.s, alignItems: 'center' },
+  pestanaActiva: { backgroundColor: colores.superficie },
+  pestanaTexto: { fontSize: 14, fontWeight: '600', color: colores.textoSecundario },
+  pestanaTextoActiva: { color: colores.primario },
+
+  accesos: { flexDirection: 'row', gap: espacio.s, marginBottom: espacio.m },
+  acceso: {
+    flex: 1, borderWidth: 1, borderColor: colores.primario, borderRadius: radio.m,
+    paddingVertical: 10, alignItems: 'center', backgroundColor: colores.superficie,
+  },
+  accesoTexto: { color: colores.primario, fontWeight: '600', fontSize: 14 },
+
+  chip: {
+    borderWidth: 1, borderColor: colores.primario, borderRadius: radio.total,
+    paddingHorizontal: 14, paddingVertical: 6, marginRight: espacio.s,
+  },
+  chipActivo: { backgroundColor: colores.primario },
+  chipTexto: { color: colores.primario },
   chipTextoActivo: { color: '#fff' },
+
+  filaAccion: {
+    flexDirection: 'row', alignItems: 'center', paddingVertical: espacio.m,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colores.borde,
+  },
+  textoAccion: { fontSize: 16, fontWeight: '600', color: colores.texto },
+  detalleAccion: { fontSize: 13, color: colores.textoSecundario, marginTop: 2 },
+  chevron: { fontSize: 24, color: colores.textoTenue, marginLeft: espacio.s },
+
   filaTitulo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   tipo: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    overflow: 'hidden',
+    color: '#fff', fontSize: 12, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 3,
+    borderRadius: 6, overflow: 'hidden',
   },
-  origen: { fontSize: 12, color: '#777' },
-  nombreEvento: { fontSize: 17, fontWeight: '600', marginTop: 8 },
-  proxima: { color: '#1565c0', marginTop: 6, fontWeight: '500' },
-  vacio: { textAlign: 'center', color: '#777', marginTop: 20 },
-  error: { color: '#c62828', textAlign: 'center', margin: 16 },
-    filaSeccion: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  botonRegistrar: { backgroundColor: '#2e7d32', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 7 },
-  botonRegistrarTexto: { color: '#fff', fontWeight: '600' },
-    bannerSubtexto: { color: '#ffebee', textAlign: 'center', marginTop: 4, fontSize: 13 },
-  botonReportar: {
-    borderWidth: 1,
-    borderColor: '#c62828',
-    borderRadius: 10,
-    padding: 12,
-    alignItems: 'center',
-    marginBottom: 12,
-    backgroundColor: '#fff',
-  },
-  botonReportarTexto: { color: '#c62828', fontWeight: '600', fontSize: 15 },
-  botonPrivacidad: {
-  borderWidth: 1, borderColor: '#2e7d32', borderRadius: 12,
-  padding: 12, alignItems: 'center', marginBottom: 12, backgroundColor: '#fff',
-},
-textoPrivacidad: { color: '#2e7d32', fontWeight: '600', fontSize: 16 },
-verOriginal: { color: '#2e7d32', fontWeight: '600', marginTop: 8 },
-  fotoCaja: {
-    width: 110, height: 110, borderRadius: 55, backgroundColor: '#e8f5e9',
-    alignSelf: 'center', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
-  },
-  foto: { width: 110, height: 110 },
-  cambiarFoto: { color: '#2e7d32', textAlign: 'center', fontWeight: '600', marginTop: 6, marginBottom: 6 },
+  origen: { fontSize: 12, color: colores.textoTenue },
+  nombreEvento: { fontSize: 17, fontWeight: '600', marginTop: espacio.s, color: colores.texto },
+  proxima: { color: colores.info, marginTop: 6, fontWeight: '500' },
+  vacio: { textAlign: 'center', color: colores.textoSecundario, marginTop: espacio.l, paddingHorizontal: espacio.l },
+  verOriginal: { color: colores.primario, fontWeight: '600', marginTop: espacio.s },
 });
