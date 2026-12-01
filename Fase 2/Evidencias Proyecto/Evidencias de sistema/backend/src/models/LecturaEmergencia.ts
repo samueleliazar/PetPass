@@ -2,6 +2,17 @@ import { Schema, model } from 'mongoose';
 
 export const CANALES = ['NFC', 'QR'] as const;
 
+// Ubicación que comparte quien escanea la medalla (solo si toca el botón y da permiso)
+const ubicacionSchema = new Schema(
+  {
+    lat: { type: Number, required: true, min: -90, max: 90 },
+    lng: { type: Number, required: true, min: -180, max: 180 },
+    precision_m: { type: Number, min: 0, default: null }, // margen de error en metros
+    fecha: { type: Date, required: true, default: Date.now },
+  },
+  { _id: false }
+);
+
 const lecturaSchema = new Schema(
   {
     id_mascota: { type: Schema.Types.ObjectId, ref: 'Mascota', required: true },
@@ -10,6 +21,7 @@ const lecturaSchema = new Schema(
     fecha_hora: { type: Date, required: true, default: Date.now },
     canal: { type: String, enum: CANALES, required: true },
     user_agent: { type: String, default: null, maxlength: 500 },
+    ubicacion: { type: ubicacionSchema, default: null },
   },
   { versionKey: false }
 );
