@@ -57,6 +57,9 @@ function pagina(titulo: string, cuerpo: string): string {
   .boton { display: block; text-align: center; text-decoration: none; background: #2e7d32; color: #fff;
            font-size: 18px; font-weight: 600; padding: 16px; border-radius: 12px; margin-top: 10px; }
   .boton.secundario { background: #fff; color: #2e7d32; border: 2px solid #2e7d32; }
+  button.boton { width: 100%; border: none; cursor: pointer; font-family: inherit; }
+  button.boton:disabled { opacity: 0.6; }
+  .estado { text-align: center; color: #555; font-size: 14px; margin: 10px 0 0; }
   .critica { background: #fff3e0; border-left: 6px solid #e65100; }
   .critica h2 { color: #e65100; }
   h2 { font-size: 18px; margin: 0 0 8px; }
@@ -106,7 +109,9 @@ fichaPublicaRouter.get('/e/:token', async (req, res) => {
   ]);
     // HU25: registrar el escaneo. NO se espera (sin await), para no hacer más lenta la ficha.
   const canal = req.query.c === 'qr' ? 'QR' : 'NFC';
+  const idLectura = new Types.ObjectId(); // se genera aquí para asociarle la ubicación después
   registrarLectura({
+    id: idLectura,
     idMascota: mascota._id,
     idTutor: mascota.id_tutor,
     nombreMascota: mascota.nombre,
@@ -162,6 +167,51 @@ fichaPublicaRouter.get('/e/:token', async (req, res) => {
         : ''}
     </div>`;
   }
+
+  // Recta final: compartir la ubicación con el tutor (solo si la persona toca el botón y da permiso)
+  cuerpo += `<div class="tarjeta">
+    <button class="boton" id="btnUbicacion" type="button">📍 Compartir mi ubicación con su familia</button>
+    <p class="estado" id="estadoUbicacion">Solo se envía si tocas el botón y das permiso.</p>
+  </div>
+  <script>
+  (function () {
+    var btn = document.getElementById('btnUbicacion');
+    var estado = document.getElementById('estadoUbicacion');
+    btn.addEventListener('click', function () {
+      if (!navigator.geolocation) {
+        estado.textContent = 'Tu navegador no permite compartir la ubicación.';
+        return;
+      }
+      btn.disabled = true;
+      estado.textContent = 'Obteniendo tu ubicación…';
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        fetch('/e/${esc(token)}/ubicacion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            lectura: '${idLectura}',
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            precision: pos.coords.accuracy
+          })
+        }).then(function (r) {
+          if (r.ok) {
+            estado.textContent = '✅ ¡Gracias! Su familia recibió tu ubicación.';
+          } else {
+            estado.textContent = 'No se pudo enviar. Por favor llama a su familia.';
+            btn.disabled = false;
+          }
+        }).catch(function () {
+          estado.textContent = 'Sin conexión. Intenta de nuevo.';
+          btn.disabled = false;
+        });
+      }, function () {
+        estado.textContent = 'No diste permiso para usar tu ubicación.';
+        btn.disabled = false;
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    });
+  })();
+  </script>`;
 
   // HU24 y HU23: condiciones críticas, SIEMPRE visibles
   if (mascota.condiciones_criticas?.length) {
