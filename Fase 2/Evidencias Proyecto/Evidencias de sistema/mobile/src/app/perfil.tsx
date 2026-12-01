@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { api, borrarToken, ErrorApi } from '../api';
+import { quitarPush } from '../push';
 
 type Perfil = {
   nombre_completo: string;
@@ -90,7 +91,11 @@ export default function PantallaPerfil() {
     }
   }
 
-  async function cerrarSesion() {
+    async function cerrarSesion() {
+    // HU02: primero se quita el token push, mientras la sesión sigue activa,
+    // para que este teléfono deje de recibir avisos de esta cuenta
+    await quitarPush();
+
     try {
       await api<unknown>('/auth/logout', { metodo: 'POST' });
     } catch {
