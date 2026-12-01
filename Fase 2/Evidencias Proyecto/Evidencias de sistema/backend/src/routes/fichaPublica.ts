@@ -1,9 +1,10 @@
+import { Types } from 'mongoose';
 import { Router } from 'express';
 import { Mascota } from '../models/Mascota';
 import { Tutor } from '../models/Tutor';
 import { Raza } from '../models/Raza';
 import { AlertaExtravio } from '../models/AlertaExtravio';
-import { registrarLectura } from '../services/lecturas';
+import { registrarLectura, guardarUbicacion } from '../services/lecturas';
 import { fotoTemporal } from '../services/gcp';
 
 export const fichaPublicaRouter = Router();
@@ -194,4 +195,47 @@ fichaPublicaRouter.get('/e/:token', async (req, res) => {
 
   // HU24 y HU23: nunca se muestran el correo ni los documentos escaneados (simplemente no se consultan)
   res.send(pagina(mascota.nombre, cuerpo));
+});
+
+// Recta final: quien escaneó la medalla comparte su ubicación con el tutor (botón de la ficha). Sin login.
+fichaPublicaRouter.post('/e/:token/ubicacion', async (req, res) => {
+  const { token } = req.params;
+  const { lectura, lat, lng, precision } = req.body ?? {};
+
+  const valido =
+    /^[A-Za-z0-9_-]{10,64}$/.test(token) &&
+    typeof lectura === 'string' &&
+    Types.ObjectId.isValid(lectura) &&
+    typeof lat === 'number' && lat >= -90 && lat <= 90 &&
+    typeof lng === 'number' && lng >= -180 && lng <= 180;
+  if (!valido) {
+    res.status(400).json({ error: 'Datos de ubicación inválidos' });
+    return;
+  }
+
+  const mascota = await Mascota.findOne({
+    'medalla.token_publico': token,
+    'medalla.estado_vinculacion': 'Activa',
+  })
+    .select('_id id_tutor nombre')
+    .lean();
+  if (!mascota) {
+    res.status(404).json({ error: 'Medalla no encontrada' });
+    return;
+  }
+
+  const ok = await guardarUbicacion({
+    idLectura: lectura,
+    idMascota: mascota._id,
+    idTutor: mascota.id_tutor,
+    nombreMascota: mascota.nombre,
+    lat,
+    lng,
+    precision: typeof precision === 'number' && precision >= 0 ? Math.round(precision) : null,
+  });
+  if (!ok) {
+    res.status(409).json({ error: 'La ubicación ya se envió o el escaneo expiró' });
+    return;
+  }
+  res.json({ ok: true });
 });

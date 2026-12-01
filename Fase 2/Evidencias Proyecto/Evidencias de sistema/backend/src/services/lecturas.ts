@@ -15,6 +15,7 @@ export function esBot(userAgent?: string) {
 const MINUTOS_ENTRE_AVISOS = 2;
 
 type DatosLectura = {
+  id?: Types.ObjectId; // id del escaneo, lo genera la ficha para asociarle la ubicación
   idMascota: Types.ObjectId;
   idTutor: Types.ObjectId;
   nombreMascota: string;
@@ -36,6 +37,7 @@ export async function registrarLectura(d: DatosLectura) {
   });
 
   await LecturaEmergencia.create({
+    ...(d.id ? { _id: d.id } : {}),
     id_mascota: d.idMascota,
     uuid_placa: d.uuidPlaca,
     id_alerta: d.idAlerta,
@@ -75,4 +77,54 @@ export async function registrarLectura(d: DatosLectura) {
   } catch (e) {
     console.error('Error al enviar el correo de escaneo:', e);
   }
+}
+
+// Recta final: quien escaneó la medalla comparte su ubicación con el tutor.
+// Solo se acepta una vez por escaneo, de esa misma mascota y dentro de los 30 minutos siguientes.
+const MINUTOS_PARA_UBICACION = 30;
+
+type DatosUbicacion = {
+  idLectura: string;
+  idMascota: Types.ObjectId;
+  idTutor: Types.ObjectId;
+  nombreMascota: string;
+  lat: number;
+  lng: number;
+  precision: number | null;
+};
+
+export async function guardarUbicacion(d: DatosUbicacion) {
+  const desde = new Date(Date.now() - MINUTOS_PARA_UBICACION * 60 * 1000);
+  const lectura = await LecturaEmergencia.findOneAndUpdate(
+    { _id: d.idLectura, id_mascota: d.idMascota, fecha_hora: { $gte: desde }, ubicacion: null },
+    { $set: { ubicacion: { lat: d.lat, lng: d.lng, precision_m: d.precision, fecha: new Date() } } },
+    { new: true }
+  );
+  if (!lectura) return false; // no existe, es de otra mascota, expiró o ya tenía ubicación
+
+  const mapa = `https://www.google.com/maps?q=${d.lat},${d.lng}`;
+
+  await enviarPush(d.idTutor, {
+    titulo: `📍 Compartieron la ubicación de ${d.nombreMascota}`,
+    cuerpo: 'Quien encontró a tu mascota te envió dónde está. Toca para ver el mapa.',
+    datos: { idMascota: String(d.idMascota), mapa },
+  });
+
+  const tutor = await Tutor.findById(d.idTutor).select('email nombre_completo').lean();
+  if (tutor) {
+    try {
+      await enviarCorreo(
+        tutor.email,
+        `📍 Ubicación de ${d.nombreMascota}`,
+        `<p>Hola ${tutor.nombre_completo}:</p>
+         <p>La persona que escaneó la medalla de <b>${d.nombreMascota}</b> compartió su ubicación${
+           d.precision ? ` (margen de unos ${d.precision} m)` : ''
+         }.</p>
+         <p><a href="${mapa}">Ver la ubicación en Google Maps</a></p>`
+      );
+    } catch (e) {
+      console.error('Error al enviar el correo de ubicación:', e);
+    }
+  }
+  return true;
 }
