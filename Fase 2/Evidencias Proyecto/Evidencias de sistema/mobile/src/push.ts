@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { api } from './api';
@@ -79,6 +79,12 @@ let ultimaAtendida: string | null = null;
 function abrirSegunNotificacion(datos: Record<string, unknown> | undefined, idNotificacion: string) {
   if (idNotificacion === ultimaAtendida) return;
   ultimaAtendida = idNotificacion;
+  
+  // Recta final: compartieron la ubicación → se abre Google Maps directamente
+  if (typeof datos?.mapa === 'string' && datos.mapa.startsWith('https://www.google.com/maps')) {
+    Linking.openURL(datos.mapa).catch(() => {});
+    return;
+  }
 
   if (typeof datos?.idRecordatorio === 'string') {
     // HU16: aviso de un recordatorio → lista de recordatorios
