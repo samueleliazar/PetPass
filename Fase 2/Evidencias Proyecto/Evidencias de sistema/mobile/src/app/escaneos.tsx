@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, borrarToken, ErrorApi } from '../api';
 
@@ -10,7 +10,14 @@ type Alerta = {
   fecha_inicio: string;
   fecha_cierre?: string | null;
 };
-type Lectura = { _id: string; id_alerta: string | null; fecha_hora: string; canal: 'NFC' | 'QR' };
+type Ubicacion = { lat: number; lng: number; precision_m?: number | null };
+type Lectura = {
+  _id: string;
+  id_alerta: string | null;
+  fecha_hora: string;
+  canal: 'NFC' | 'QR';
+  ubicacion?: Ubicacion | null; // solo si quien escaneó compartió su ubicación
+};
 type Seccion = { titulo: string; subtitulo: string; activa: boolean; data: Lectura[] };
 
 // Fecha y hora en la hora local del teléfono: 20-10-2026 17:40
@@ -111,6 +118,21 @@ export default function Escaneos() {
           <View style={{ flex: 1 }}>
             <Text style={estilos.hora}>{fechaHora(item.fecha_hora)}</Text>
             <Text style={estilos.canal}>{item.canal === 'QR' ? 'Escanearon el QR' : 'Acercaron un teléfono a la medalla (NFC)'}</Text>
+            {item.ubicacion && (
+              <Pressable
+                hitSlop={8}
+                onPress={() =>
+                  Linking.openURL(
+                    `https://www.google.com/maps?q=${item.ubicacion!.lat},${item.ubicacion!.lng}`
+                  )
+                }
+              >
+                <Text style={estilos.mapa}>
+                  📍 Ver en el mapa
+                  {item.ubicacion.precision_m ? ` (±${item.ubicacion.precision_m} m)` : ''}
+                </Text>
+              </Pressable>
+            )}            
           </View>
         </View>
       )}
@@ -134,4 +156,5 @@ const estilos = StyleSheet.create({
   icono: { fontSize: 22, marginRight: 12 },
   hora: { fontSize: 15, fontWeight: '600', color: '#222' },
   canal: { fontSize: 13, color: '#666' },
+  mapa: { fontSize: 14, color: '#2e7d32', fontWeight: '600', marginTop: 6 },
 });
