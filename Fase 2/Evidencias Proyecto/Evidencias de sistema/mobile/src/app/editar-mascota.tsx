@@ -8,13 +8,16 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   ScrollView,
-  Platform,
   Alert,
 } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { api, borrarToken, ErrorApi } from '../api';
+import { colores, espacio, radio } from '../tema';
+import { CampoFecha } from '../componentes/CampoFecha';
+import { validarNombre, validarFechaNacimiento } from '../validaciones';
 
 type Raza = { _id: string; nombre: string };
+type Campo = 'nombre' | 'raza' | 'fecha';
 
 type Ficha = {
   _id: string;
@@ -34,7 +37,11 @@ function ordenarRazas(razas: Raza[]) {
   ];
 }
 
-// Editor de una lista de textos (alergias o condiciones): escribir + Agregar, y ✕ para quitar
+// Límites del calendario: hoy y hace 30 años
+const HOY = new Date();
+const HACE_30 = new Date(HOY.getFullYear() - 30, HOY.getMonth(), HOY.getDate());
+
+// Editor de una lista de textos (alergias o condiciones): escribir + Agregar, y tocar para quitar
 function EditorLista({
   etiqueta,
   ayuda,
@@ -65,28 +72,37 @@ function EditorLista({
       <Text style={estilos.etiqueta}>{etiqueta}</Text>
       <Text style={estilos.ayuda}>{ayuda}</Text>
 
-      <View style={estilos.grupoChips}>
-        {valores.map((v) => (
-          <Pressable
-            key={v}
-            onPress={() => setValores(valores.filter((x) => x !== v))}
-            style={[estilos.chipLista, { backgroundColor: colorChip }]}
-          >
-            <Text style={estilos.chipListaTexto}>{v}  ✕</Text>
-          </Pressable>
-        ))}
-      </View>
+      {valores.length > 0 && (
+        <View style={estilos.grupoChips}>
+          {valores.map((v) => (
+            <Pressable
+              key={v}
+              onPress={() => setValores(valores.filter((x) => x !== v))}
+              style={[estilos.chipLista, { backgroundColor: colorChip }]}
+              accessibilityLabel={`Quitar ${v}`}
+            >
+              <Text style={estilos.chipListaTexto}>{v}  ✕</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
 
       <View style={estilos.filaAgregar}>
         <TextInput
           style={[estilos.input, { flex: 1, marginBottom: 0 }]}
           placeholder={placeholder}
+          placeholderTextColor={colores.textoTenue}
           value={nuevo}
           onChangeText={setNuevo}
           onSubmitEditing={agregar}
           returnKeyType="done"
+          maxLength={40}
         />
-        <Pressable style={estilos.botonAgregar} onPress={agregar}>
+        <Pressable
+          style={[estilos.botonAgregar, !nuevo.trim() && estilos.botonDesactivado]}
+          onPress={agregar}
+          disabled={!nuevo.trim()}
+        >
           <Text style={estilos.botonAgregarTexto}>Agregar</Text>
         </Pressable>
       </View>
@@ -110,6 +126,11 @@ export default function EditarMascota() {
   const [cargandoRazas, setCargandoRazas] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
+  const [errores, setErrores] = useState<Partial<Record<Campo, string>>>({});
+
+  function limpiar(campo: Campo) {
+    setErrores((e) => ({ ...e, [campo]: '' }));
+  }
 
   async function manejarError(e: unknown) {
     if (e instanceof ErrorApi && e.status === 401) {
@@ -154,23 +175,23 @@ export default function EditarMascota() {
     setIdRaza('');
   }
 
-  function validar(): string {
-    if (!nombre.trim()) return 'El nombre no puede quedar vacío';
-    if (!idRaza) return 'Elige la raza (cambiaste la especie)';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaNacimiento)) return 'La fecha debe tener el formato AAAA-MM-DD';
-    if (isNaN(new Date(fechaNacimiento).getTime())) return 'La fecha de nacimiento no es válida';
-    if (new Date(fechaNacimiento) > new Date()) return 'La fecha de nacimiento no puede ser futura';
-    return '';
+  function validar() {
+    const nuevos: Partial<Record<Campo, string>> = {
+      nombre: validarNombre(nombre, 'el nombre de tu mascota'),
+      raza: idRaza ? '' : 'Elige la raza (cambiaste la especie)',
+      fecha: validarFechaNacimiento(fechaNacimiento),
+    };
+    setErrores(nuevos);
+    return Object.values(nuevos).every((m) => !m);
   }
 
   async function guardar() {
-    const problema = validar();
-    if (problema) {
-      setError(problema);
+    setError('');
+    if (!validar()) {
+      setError('Revisa los campos marcados en rojo');
       return;
     }
 
-    setError('');
     setGuardando(true);
     try {
       await api(`/mascotas/${id}`, {
@@ -218,19 +239,25 @@ export default function EditarMascota() {
   }
 
   if (cargando) {
-    return <ActivityIndicator size="large" color="#2e7d32" style={{ marginTop: 40 }} />;
+    return <ActivityIndicator size="large" color={colores.primario} style={{ marginTop: 40 }} />;
   }
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: '#fff' }}
-      behavior="padding"
-    >
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colores.superficie }} behavior="padding">
       <Stack.Screen options={{ title: `Editar a ${nombreOriginal}` }} />
 
       <ScrollView contentContainerStyle={estilos.contenedor} keyboardShouldPersistTaps="handled">
         <Text style={estilos.etiqueta}>Nombre</Text>
-        <TextInput style={estilos.input} value={nombre} onChangeText={setNombre} />
+        <TextInput
+          style={[estilos.input, !!errores.nombre && estilos.inputError]}
+          value={nombre}
+          onChangeText={(t) => {
+            setNombre(t);
+            limpiar('nombre');
+          }}
+          maxLength={40}
+        />
+        {errores.nombre ? <Text style={estilos.errorCampo}>{errores.nombre}</Text> : null}
 
         <Text style={estilos.etiqueta}>Especie</Text>
         <View style={estilos.grupoChips}>
@@ -247,64 +274,65 @@ export default function EditarMascota() {
 
         <Text style={estilos.etiqueta}>Raza</Text>
         {cargandoRazas ? (
-          <ActivityIndicator color="#2e7d32" style={{ alignSelf: 'flex-start', marginBottom: 16 }} />
+          <ActivityIndicator color={colores.primario} style={{ alignSelf: 'flex-start', marginBottom: espacio.l }} />
         ) : (
           <View style={estilos.grupoChips}>
             {razas.map((r) => (
               <Pressable
                 key={r._id}
-                onPress={() => setIdRaza(r._id)}
+                onPress={() => {
+                  setIdRaza(r._id);
+                  limpiar('raza');
+                }}
                 style={[estilos.chip, idRaza === r._id && estilos.chipActivo]}
               >
-                <Text style={[estilos.chipTexto, idRaza === r._id && estilos.chipTextoActivo]}>
-                  {r.nombre}
-                </Text>
+                <Text style={[estilos.chipTexto, idRaza === r._id && estilos.chipTextoActivo]}>{r.nombre}</Text>
               </Pressable>
             ))}
           </View>
         )}
+        {errores.raza ? <Text style={estilos.errorCampo}>{errores.raza}</Text> : null}
 
-        <Text style={estilos.etiqueta}>Fecha de nacimiento</Text>
-        <TextInput
-          style={estilos.input}
-          placeholder="AAAA-MM-DD"
-          value={fechaNacimiento}
-          onChangeText={setFechaNacimiento}
-          keyboardType="numbers-and-punctuation"
-          maxLength={10}
+        <CampoFecha
+          etiqueta="Fecha de nacimiento"
+          valor={fechaNacimiento}
+          onCambiar={(v) => {
+            setFechaNacimiento(v);
+            limpiar('fecha');
+          }}
+          minimo={HACE_30}
+          maximo={HOY}
+          error={errores.fecha}
+          ruedas
         />
 
-        {/* HU08: alergias y condiciones críticas (van en la ficha principal) */}
+        {/* HU08: condiciones críticas y alergias (van en la ficha principal) */}
         <EditorLista
           etiqueta="⚠️ Condiciones críticas"
-          ayuda="Lo que debe saber quien encuentre a tu mascota (ej: epilepsia, diabetes). Siempre se mostrarán en la ficha de emergencia."
+          ayuda="Siempre se muestran en la ficha de emergencia. Toca una para quitarla."
           placeholder="Ej: Epilepsia"
           valores={condiciones}
           setValores={setCondiciones}
           colorChip="#e65100"
         />
-        <View style={{ height: 16 }} />
+        <View style={{ height: espacio.l }} />
         <EditorLista
           etiqueta="Alergias"
           ayuda="Toca una para quitarla."
           placeholder="Ej: Penicilina"
           valores={alergias}
           setValores={setAlergias}
-          colorChip="#ef6c00"
+          colorChip={colores.aviso}
         />
 
         {error ? <Text style={estilos.error}>{error}</Text> : null}
 
         <Pressable
-          style={[estilos.boton, guardando && estilos.botonDesactivado, { marginTop: 24 }]}
+          style={[estilos.boton, guardando && estilos.botonDesactivado, { marginTop: espacio.xl }]}
           onPress={guardar}
           disabled={guardando}
         >
-          {guardando ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={estilos.textoBoton}>Guardar cambios</Text>
-          )}
+          {guardando ? <ActivityIndicator color="#fff" /> : <Text style={estilos.textoBoton}>Guardar cambios</Text>}
         </Pressable>
 
         <Pressable style={estilos.botonEliminar} onPress={confirmarEliminar}>
@@ -316,58 +344,41 @@ export default function EditarMascota() {
 }
 
 const estilos = StyleSheet.create({
-  contenedor: { padding: 24, paddingBottom: 48 },
-  etiqueta: { fontSize: 15, fontWeight: '600', marginBottom: 8 },
-  ayuda: { color: '#888', marginBottom: 8, fontSize: 13 },
+  contenedor: { padding: espacio.xl, paddingBottom: 48 },
+  etiqueta: { fontSize: 15, fontWeight: '600', color: colores.texto, marginBottom: espacio.s },
+  ayuda: { color: colores.textoSecundario, marginBottom: espacio.s, fontSize: 13 },
   input: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 10,
-    padding: 14,
-    fontSize: 16,
-    marginBottom: 16,
+    borderWidth: 1, borderColor: colores.borde, borderRadius: radio.m, padding: 14,
+    fontSize: 16, marginBottom: espacio.l, color: colores.texto,
   },
-  grupoChips: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 },
+  inputError: { borderColor: colores.peligro, marginBottom: 6 },
+  errorCampo: { color: colores.peligro, fontSize: 13, marginTop: -2, marginBottom: espacio.l },
+  grupoChips: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: espacio.s },
   chip: {
-    borderWidth: 1,
-    borderColor: '#2e7d32',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    marginRight: 8,
-    marginBottom: 8,
+    borderWidth: 1, borderColor: colores.primario, borderRadius: radio.total,
+    paddingHorizontal: 14, paddingVertical: 7, marginRight: espacio.s, marginBottom: espacio.s,
   },
-  chipActivo: { backgroundColor: '#2e7d32' },
-  chipTexto: { color: '#2e7d32' },
+  chipActivo: { backgroundColor: colores.primario },
+  chipTexto: { color: colores.primario },
   chipTextoActivo: { color: '#fff' },
   chipLista: {
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    marginRight: 8,
-    marginBottom: 8,
+    borderRadius: radio.total, paddingHorizontal: 12, paddingVertical: 7,
+    marginRight: espacio.s, marginBottom: espacio.s,
   },
   chipListaTexto: { color: '#fff', fontWeight: '600' },
   filaAgregar: { flexDirection: 'row', alignItems: 'center' },
   botonAgregar: {
-    marginLeft: 8,
-    backgroundColor: '#2e7d32',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
+    marginLeft: espacio.s, backgroundColor: colores.primario, borderRadius: radio.m,
+    paddingHorizontal: 14, paddingVertical: 14,
   },
   botonAgregarTexto: { color: '#fff', fontWeight: '600' },
-  error: { color: '#c62828', marginTop: 16, textAlign: 'center' },
-  boton: { backgroundColor: '#2e7d32', padding: 16, borderRadius: 10, alignItems: 'center' },
-  botonDesactivado: { opacity: 0.6 },
-  textoBoton: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  error: { color: colores.peligro, marginTop: espacio.l, textAlign: 'center', fontWeight: '600' },
+  boton: { backgroundColor: colores.primario, padding: 16, borderRadius: radio.m, alignItems: 'center' },
+  botonDesactivado: { opacity: 0.5 },
+  textoBoton: { color: '#fff', fontSize: 16, fontWeight: '700' },
   botonEliminar: {
-    marginTop: 16,
-    padding: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#c62828',
+    marginTop: espacio.l, padding: 16, borderRadius: radio.m, alignItems: 'center',
+    borderWidth: 1, borderColor: colores.peligro,
   },
-  botonEliminarTexto: { color: '#c62828', fontSize: 16, fontWeight: '600' },
+  botonEliminarTexto: { color: colores.peligro, fontSize: 16, fontWeight: '600' },
 });
