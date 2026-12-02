@@ -29,6 +29,7 @@ type Props = {
   error?: string;
   opcional?: boolean;
   textoVacio?: string;
+  ruedas?: boolean;
 };
 
 // Campo de fecha igual en toda la app: muestra DD-MM-AAAA y al tocarlo abre el calendario
@@ -41,6 +42,7 @@ export function CampoFecha({
   error,
   opcional,
   textoVacio = 'Elegir fecha',
+  ruedas,
 }: Props) {
   const [abierto, setAbierto] = useState(false);
 
@@ -91,7 +93,7 @@ export function CampoFecha({
         <DateTimePicker
           value={inicial}
           mode="date"
-          display="calendar"
+          display={ruedas ? 'spinner' : 'calendar'}
           minimumDate={minimo}
           maximumDate={maximo}
           onChange={alCambiarAndroid}
@@ -106,7 +108,7 @@ export function CampoFecha({
               <DateTimePicker
                 value={temporal}
                 mode="date"
-                display="inline"
+                display={ruedas ? 'spinner' : 'inline'}
                 locale="es-CL"
                 themeVariant="light"
                 minimumDate={minimo}

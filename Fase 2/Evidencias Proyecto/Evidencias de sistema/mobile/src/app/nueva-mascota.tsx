@@ -189,7 +189,8 @@ export default function NuevaMascota() {
           minimo={HACE_30}
           maximo={HOY}
           error={errores.fecha}
-          textoVacio="Elegir en el calendario"
+          textoVacio="Elegir fecha"
+          ruedas={true}
         />
 
         <Text style={estilos.etiqueta}>Peso en kg (opcional)</Text>
