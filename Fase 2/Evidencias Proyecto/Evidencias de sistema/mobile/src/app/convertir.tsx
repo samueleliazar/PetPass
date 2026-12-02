@@ -268,7 +268,7 @@ export default function Convertir() {
 
               <View style={estilos.espacioFecha}>
                 <CampoFecha
-                  etiqueta="Próxima dosis (opcional)"
+                  etiqueta="Próxima dosis"
                   valor={f.proxima}
                   onCambiar={(v) => cambiar(f.clave, 'proxima', v)}
                   minimo={diaSiguiente(f.fecha)}
