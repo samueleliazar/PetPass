@@ -8,11 +8,11 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   ScrollView,
-  Platform,
   Alert,
 } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { api, borrarToken, ErrorApi } from '../api';
+import { colores, espacio, radio } from '../tema';
 
 type Alerta = {
   _id: string;
@@ -24,7 +24,11 @@ type Alerta = {
   estado: 'Activa' | 'Cerrada';
 };
 
+type Campo = 'mensaje' | 'ubicacion';
+
+const LARGO_MINIMO = 10;
 const LARGO_MAXIMO = 500;
+const MAX_UBICACION = 100;
 
 // Fecha y hora en la zona horaria del teléfono: "17-10-2026 17:20"
 function fechaHora(iso?: string | null) {
@@ -41,12 +45,25 @@ export default function Extravio() {
   const [alertas, setAlertas] = useState<Alerta[]>([]);
   const [mensaje, setMensaje] = useState('');
   const [ubicacion, setUbicacion] = useState('');
+  const [errores, setErrores] = useState<Partial<Record<Campo, string>>>({});
+  const [errorGeneral, setErrorGeneral] = useState('');
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState('');
+  const [cerrando, setCerrando] = useState(false);
 
   const activa = alertas.find((a) => a.estado === 'Activa');
   const anteriores = alertas.filter((a) => a.estado === 'Cerrada');
+
+  // Si el aviso ya existe, solo se puede guardar cuando cambió algo
+  const hayCambios =
+    !activa ||
+    mensaje.trim() !== activa.mensaje ||
+    ubicacion.trim() !== (activa.ultima_ubicacion ?? '');
+
+  function limpiar(campo: Campo) {
+    setErrores((prev) => ({ ...prev, [campo]: undefined }));
+    setErrorGeneral('');
+  }
 
   async function manejarError(e: unknown) {
     if (e instanceof ErrorApi && e.status === 401) {
@@ -54,7 +71,7 @@ export default function Extravio() {
       router.replace('/login');
       return;
     }
-    setError(e instanceof Error ? e.message : 'Ocurrió un error inesperado');
+    setErrorGeneral(e instanceof Error ? e.message : 'Ocurrió un error inesperado');
   }
 
   useEffect(() => {
@@ -77,17 +94,28 @@ export default function Extravio() {
       .finally(() => setCargando(false));
   }, [id]);
 
-  async function guardar() {
-    if (!mensaje.trim()) {
-      setError('Escribe un mensaje para quien encuentre a tu mascota');
-      return;
+  function validar() {
+    const e: Partial<Record<Campo, string>> = {};
+    const m = mensaje.trim();
+    if (!m) e.mensaje = 'Escribe un mensaje para quien encuentre a tu mascota';
+    else if (m.length < LARGO_MINIMO) {
+      e.mensaje = `Agrega un poco más de detalle (mínimo ${LARGO_MINIMO} caracteres)`;
+    } else if (m.length > LARGO_MAXIMO) {
+      e.mensaje = `El mensaje no puede superar ${LARGO_MAXIMO} caracteres`;
     }
-    if (mensaje.length > LARGO_MAXIMO) {
-      setError(`El mensaje no puede superar ${LARGO_MAXIMO} caracteres`);
-      return;
+    if (ubicacion.trim().length > MAX_UBICACION) {
+      e.ubicacion = `Máximo ${MAX_UBICACION} caracteres`;
     }
 
-    setError('');
+    setErrores(e);
+    const ok = Object.keys(e).length === 0;
+    setErrorGeneral(ok ? '' : 'Revisa los campos marcados en rojo');
+    return ok;
+  }
+
+  async function guardar() {
+    if (!validar()) return;
+
     setGuardando(true);
     try {
       const cuerpo = { mensaje: mensaje.trim(), ultima_ubicacion: ubicacion.trim() };
@@ -120,6 +148,7 @@ export default function Extravio() {
       {
         text: 'Sí, la encontré',
         onPress: async () => {
+          setCerrando(true);
           try {
             const respuesta = await api<{ mensaje: string }>(`/mascotas/${id}/extravio/encontrada`, {
               metodo: 'POST',
@@ -127,6 +156,8 @@ export default function Extravio() {
             Alert.alert('🎉', respuesta.mensaje, [{ text: 'OK', onPress: () => router.back() }]);
           } catch (e) {
             await manejarError(e);
+          } finally {
+            setCerrando(false);
           }
         },
       },
@@ -134,14 +165,13 @@ export default function Extravio() {
   }
 
   if (cargando) {
-    return <ActivityIndicator size="large" color="#c62828" style={{ marginTop: 40 }} />;
+    return <ActivityIndicator size="large" color={colores.peligro} style={{ marginTop: 40 }} />;
   }
 
+  const desactivado = guardando || !hayCambios;
+
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: '#f5f5f5' }}
-      behavior="padding"
-    >
+    <KeyboardAvoidingView style={estilos.pantalla} behavior="padding">
       <Stack.Screen options={{ title: activa ? 'Aviso de extravío' : 'Reportar extravío' }} />
 
       <ScrollView contentContainerStyle={estilos.contenedor} keyboardShouldPersistTaps="handled">
@@ -163,42 +193,65 @@ export default function Extravio() {
             Se mostrará en la ficha de emergencia mientras el aviso esté activo.
           </Text>
           <TextInput
-            style={[estilos.input, { minHeight: 100, textAlignVertical: 'top' }]}
+            style={[estilos.input, estilos.inputMultilinea, !!errores.mensaje && estilos.inputError]}
             placeholder="Ej: Es muy asustadizo, no lo persigas. Llama al número de la ficha."
+            placeholderTextColor={colores.textoTenue}
             value={mensaje}
-            onChangeText={setMensaje}
+            onChangeText={(v) => {
+              setMensaje(v);
+              limpiar('mensaje');
+            }}
             multiline
             maxLength={LARGO_MAXIMO}
           />
-          <Text style={estilos.contador}>
-            {mensaje.length}/{LARGO_MAXIMO}
-          </Text>
+          <View style={estilos.filaAyuda}>
+            <Text style={estilos.errorCampo}>{errores.mensaje ?? ''}</Text>
+            <Text style={estilos.contador}>
+              {mensaje.length}/{LARGO_MAXIMO}
+            </Text>
+          </View>
 
-          <Text style={estilos.etiqueta}>Última ubicación (opcional)</Text>
+          <Text style={[estilos.etiqueta, { marginTop: espacio.m }]}>Última ubicación (opcional)</Text>
           <TextInput
-            style={estilos.input}
+            style={[estilos.input, !!errores.ubicacion && estilos.inputError]}
             placeholder="Ej: Plaza de Armas, Concepción"
+            placeholderTextColor={colores.textoTenue}
             value={ubicacion}
-            onChangeText={setUbicacion}
+            onChangeText={(v) => {
+              setUbicacion(v);
+              limpiar('ubicacion');
+            }}
+            maxLength={MAX_UBICACION}
           />
+          {errores.ubicacion ? <Text style={estilos.errorCampo}>{errores.ubicacion}</Text> : null}
 
-          {error ? <Text style={estilos.error}>{error}</Text> : null}
+          {errorGeneral ? <Text style={estilos.errorGeneral}>{errorGeneral}</Text> : null}
 
           <Pressable
-            style={[estilos.boton, guardando && estilos.botonDesactivado]}
+            style={[estilos.boton, desactivado && estilos.botonDesactivado]}
             onPress={guardar}
-            disabled={guardando}
+            disabled={desactivado}
           >
             {guardando ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={estilos.textoBoton}>{activa ? 'Actualizar aviso' : 'Reportar extravío'}</Text>
+              <Text style={estilos.textoBoton}>
+                {!activa ? 'Reportar extravío' : hayCambios ? 'Actualizar aviso' : 'Sin cambios'}
+              </Text>
             )}
           </Pressable>
 
           {activa && (
-            <Pressable style={estilos.botonEncontrada} onPress={confirmarEncontrada}>
-              <Text style={estilos.botonEncontradaTexto}>🏠 ¡La encontré!</Text>
+            <Pressable
+              style={[estilos.botonEncontrada, cerrando && estilos.botonDesactivado]}
+              onPress={confirmarEncontrada}
+              disabled={cerrando}
+            >
+              {cerrando ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={estilos.botonEncontradaTexto}>🏠 ¡La encontré!</Text>
+              )}
             </Pressable>
           )}
         </View>
@@ -222,41 +275,52 @@ export default function Extravio() {
 }
 
 const estilos = StyleSheet.create({
-  contenedor: { padding: 16, paddingBottom: 48 },
-  banner: { backgroundColor: '#c62828', borderRadius: 12, padding: 16, marginBottom: 16 },
+  pantalla: { flex: 1, backgroundColor: colores.fondo },
+  contenedor: { padding: espacio.l, paddingBottom: 48 },
+  banner: { backgroundColor: colores.peligro, borderRadius: radio.m, padding: espacio.l, marginBottom: espacio.l },
   bannerTitulo: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
-  bannerDetalle: { color: '#ffebee', marginTop: 4 },
-  tarjeta: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16 },
-  etiqueta: { fontSize: 15, fontWeight: '600', marginBottom: 4 },
-  ayuda: { color: '#777', fontSize: 13, marginBottom: 8 },
+  bannerDetalle: { color: colores.peligroClaro, marginTop: espacio.xs },
+  tarjeta: {
+    backgroundColor: colores.superficie,
+    borderRadius: radio.m,
+    padding: espacio.l,
+    marginBottom: espacio.l,
+  },
+  etiqueta: { fontSize: 15, fontWeight: '600', color: colores.texto, marginBottom: espacio.xs },
+  ayuda: { color: colores.textoSecundario, fontSize: 13, marginBottom: espacio.s },
   input: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 10,
+    borderColor: colores.borde,
+    borderRadius: radio.m,
     padding: 14,
     fontSize: 16,
-    marginBottom: 8,
+    color: colores.texto,
+    backgroundColor: colores.superficie,
   },
-  contador: { textAlign: 'right', color: '#999', fontSize: 12, marginBottom: 12 },
-  error: { color: '#c62828', marginVertical: 8, textAlign: 'center' },
+  inputMultilinea: { minHeight: 100, textAlignVertical: 'top' },
+  inputError: { borderColor: colores.peligro },
+  filaAyuda: { flexDirection: 'row', justifyContent: 'space-between' },
+  errorCampo: { color: colores.peligro, fontSize: 13, marginTop: espacio.xs, flexShrink: 1 },
+  contador: { color: colores.textoTenue, fontSize: 12, marginTop: espacio.xs, marginLeft: espacio.s },
+  errorGeneral: { color: colores.peligro, marginTop: espacio.m, textAlign: 'center' },
   boton: {
-    backgroundColor: '#c62828',
+    backgroundColor: colores.peligro,
     padding: 16,
-    borderRadius: 10,
+    borderRadius: radio.m,
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: espacio.l,
   },
-  botonDesactivado: { opacity: 0.6 },
+  botonDesactivado: { opacity: 0.5 },
   textoBoton: { color: '#fff', fontSize: 16, fontWeight: '600' },
   botonEncontrada: {
-    backgroundColor: '#2e7d32',
+    backgroundColor: colores.primario,
     padding: 16,
-    borderRadius: 10,
+    borderRadius: radio.m,
     alignItems: 'center',
-    marginTop: 12,
+    marginTop: espacio.m,
   },
   botonEncontradaTexto: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  anterior: { borderTopWidth: 1, borderTopColor: '#eee', paddingTop: 8, marginTop: 8 },
-  anteriorFecha: { color: '#555', fontSize: 13 },
-  anteriorMensaje: { color: '#333', marginTop: 2 },
+  anterior: { borderTopWidth: 1, borderTopColor: colores.borde, paddingTop: espacio.s, marginTop: espacio.s },
+  anteriorFecha: { color: colores.textoSecundario, fontSize: 13 },
+  anteriorMensaje: { color: colores.texto, marginTop: 2 },
 });
