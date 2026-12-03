@@ -35,12 +35,13 @@ export default function RootLayout() {
         headerTransparent: false,
         headerStyle: { backgroundColor: color.fondo },
         headerShadowVisible: false,
+        headerBackButtonDisplayMode: 'minimal', // botón volver: solo la flecha (como en el mockup)
         headerTitleStyle: { fontFamily: fuente.negrita, color: color.texto },
         contentStyle: { backgroundColor: color.fondo },
       }}
     >
       <Stack.Screen name="index" />
-      <Stack.Screen name="(pestanas)" options={{ headerShown: false }} />
+      <Stack.Screen name="(pestanas)" options={{ headerShown: false, title: 'Mis mascotas' }} />
       <Stack.Screen name="documentos" options={{ title: 'Carnets y documentos' }} />
       <Stack.Screen name="escanear" options={{ title: 'Escanear' }} />
       <Stack.Screen name="documento" options={{ title: 'Documento' }} />
