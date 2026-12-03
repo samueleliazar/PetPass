@@ -75,10 +75,45 @@ mascotasRouter.get('/', async (_req, res) => {
 
   res.json(
     await Promise.all(
-      mascotas.map(async (m) => ({ ...m.toJSON(), foto_temporal: await fotoTemporal(m.foto_perfil_url) }))
+      mascotas.map(async (m) => ({
+        ...m.toJSON(),
+        foto_temporal: await fotoTemporal(m.foto_perfil_url),
+        // Diseño Pasaporte: datos para los chips de la lista ("Medalla activa", "1 vacuna por vencer")
+        medalla_activa: m.medalla?.estado_vinculacion === 'Activa',
+        vacunas: resumenVacunas(m),
+      }))
     )
   );
 });
+
+// Cuántos días antes de la próxima dosis una vacuna cuenta como "por vencer"
+const DIAS_AVISO_VACUNA = 30;
+
+// Resumen de vacunas para la lista. Por cada vacuna (mismo nombre) solo cuenta la aplicación
+// más reciente: si ya se puso la dosis siguiente, la anterior deja de "vencer".
+function resumenVacunas(m: MascotaDoc) {
+  const ahora = Date.now();
+  const limite = ahora + DIAS_AVISO_VACUNA * 24 * 60 * 60 * 1000;
+
+  const ultimas = new Map<string, (typeof m.eventos_clinicos)[number]>();
+  for (const e of m.eventos_clinicos) {
+    if (e.tipo_registro !== 'Vacuna') continue;
+    const clave = e.nombre.trim().toLowerCase();
+    const previa = ultimas.get(clave);
+    if (!previa || e.fecha_evento > previa.fecha_evento) ultimas.set(clave, e);
+  }
+
+  let vencidas = 0;
+  let porVencer = 0;
+  for (const e of ultimas.values()) {
+    if (!e.fecha_proxima_dosis) continue;
+    const t = new Date(e.fecha_proxima_dosis).getTime();
+    if (t < ahora) vencidas++;
+    else if (t <= limite) porVencer++;
+  }
+
+  return { total: ultimas.size, vencidas, por_vencer: porVencer };
+}
 // Revisa que sea una lista de textos y la limpia (sin vacíos ni repetidos)
 function limpiarLista(valor: unknown): string[] | null {
   if (!Array.isArray(valor) || !valor.every((x) => typeof x === 'string')) return null;
