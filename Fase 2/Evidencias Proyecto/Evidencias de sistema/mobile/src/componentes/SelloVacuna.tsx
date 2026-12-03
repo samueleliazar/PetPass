@@ -40,7 +40,7 @@ export function SelloVacuna({ estado, nombre, fecha, giro = 0, onPress }: Props)
         </>
       ) : (
         <>
-          <Text style={[estilos.nombre, { color: e.texto }]} numberOfLines={1}>
+          <Text style={[estilos.nombre, { color: e.texto }]} numberOfLines={2}>
             {nombre}
           </Text>
           <Text style={[estilos.fecha, { color: e.texto }]} numberOfLines={1}>
@@ -64,6 +64,6 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 6,
   },
-  nombre: { fontFamily: fuente.titulo, fontSize: 13, maxWidth: 62, textAlign: 'center' },
+  nombre: { fontFamily: fuente.titulo, fontSize: 12, lineHeight: 14, maxWidth: 64, textAlign: 'center' },
   fecha: { fontFamily: fuente.seminegrita, fontSize: 11, textAlign: 'center' },
 });
