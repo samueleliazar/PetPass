@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   ScrollView,
   Alert,
+  Linking,
 } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { api, borrarToken, ErrorApi } from '../api';
@@ -24,6 +25,7 @@ type Alerta = {
   estado: 'Activa' | 'Cerrada';
 };
 
+type Medalla = { activa: boolean; url_emergencia?: string };
 type Campo = 'mensaje' | 'ubicacion';
 
 const LARGO_MINIMO = 10;
@@ -50,6 +52,7 @@ export default function Extravio() {
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [cerrando, setCerrando] = useState(false);
+  const [urlAfiche, setUrlAfiche] = useState<string | null>(null);
 
   const activa = alertas.find((a) => a.estado === 'Activa');
   const anteriores = alertas.filter((a) => a.estado === 'Cerrada');
@@ -78,10 +81,16 @@ export default function Extravio() {
     Promise.all([
       api<{ nombre: string }>(`/mascotas/${id}`),
       api<Alerta[]>(`/mascotas/${id}/extravios`),
+      // Afiche: necesita la medalla, porque su QR lleva a la ficha de emergencia.
+      // Si esta consulta falla, la pantalla igual funciona (solo no se ofrece el afiche).
+      api<Medalla>(`/mascotas/${id}/medalla`).catch(() => null),
     ])
-      .then(([ficha, lista]) => {
+      .then(([ficha, lista, medalla]) => {
         setNombreMascota(ficha.nombre);
         setAlertas(lista);
+        if (medalla?.activa && medalla.url_emergencia) {
+          setUrlAfiche(`${medalla.url_emergencia.split('?')[0]}/afiche`);
+        }
         // Si hay un extravío activo, cargamos SU mensaje para editarlo.
         // Si no, el formulario parte vacío: HU34 dice que nunca se copia un mensaje anterior.
         const actual = lista.find((a) => a.estado === 'Activa');
@@ -130,8 +139,21 @@ export default function Extravio() {
         await api(`/mascotas/${id}/extravio`, { metodo: 'POST', cuerpo });
         Alert.alert(
           'Extravío reportado',
-          `Si alguien escanea la medalla de ${nombreMascota}, verá tu mensaje. ¡Esperamos que vuelva pronto!`,
-          [{ text: 'OK', onPress: () => router.back() }]
+          urlAfiche
+            ? `Si alguien escanea la medalla de ${nombreMascota}, verá tu mensaje. También puedes imprimir o compartir un afiche "SE BUSCA".`
+            : `Si alguien escanea la medalla de ${nombreMascota}, verá tu mensaje. ¡Esperamos que vuelva pronto!`,
+          urlAfiche
+            ? [
+                { text: 'Ahora no', style: 'cancel', onPress: () => router.back() },
+                {
+                  text: 'Ver afiche',
+                  onPress: () => {
+                    abrirAfiche();
+                    router.back();
+                  },
+                },
+              ]
+            : [{ text: 'OK', onPress: () => router.back() }]
         );
       }
     } catch (e) {
@@ -162,6 +184,15 @@ export default function Extravio() {
         },
       },
     ]);
+  }
+  // Afiche "SE BUSCA": se abre en el navegador, donde se puede imprimir o compartir
+  async function abrirAfiche() {
+    if (!urlAfiche) return;
+    try {
+      await Linking.openURL(urlAfiche);
+    } catch {
+      Alert.alert('No se pudo abrir el afiche', 'Intenta de nuevo en unos segundos.');
+    }
   }
 
   if (cargando) {
@@ -255,7 +286,26 @@ export default function Extravio() {
             </Pressable>
           )}
         </View>
-
+        {activa && (
+          <View style={estilos.tarjeta}>
+            <Text style={estilos.etiqueta}>🖨️ Afiche "SE BUSCA"</Text>
+            {urlAfiche ? (
+              <>
+                <Text style={estilos.ayuda}>
+                  Con la foto, tu mensaje, tu teléfono (si es visible) y un QR a su ficha. Se abre en el
+                  navegador para imprimirlo o compartirlo.
+                </Text>
+                <Pressable style={estilos.botonAfiche} onPress={abrirAfiche}>
+                  <Text style={estilos.botonAficheTexto}>Ver afiche</Text>
+                </Pressable>
+              </>
+            ) : (
+              <Text style={estilos.ayuda}>
+                Para generar el afiche con QR, primero vincula una medalla a {nombreMascota}.
+              </Text>
+            )}
+          </View>
+        )}
         {anteriores.length > 0 && (
           <View style={estilos.tarjeta}>
             <Text style={estilos.etiqueta}>Extravíos anteriores</Text>
@@ -320,6 +370,15 @@ const estilos = StyleSheet.create({
     marginTop: espacio.m,
   },
   botonEncontradaTexto: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  botonAfiche: {
+    borderWidth: 2,
+    borderColor: colores.peligro,
+    padding: 14,
+    borderRadius: radio.m,
+    alignItems: 'center',
+    marginTop: espacio.s,
+  },
+  botonAficheTexto: { color: colores.peligro, fontSize: 16, fontWeight: '600' },  
   anterior: { borderTopWidth: 1, borderTopColor: colores.borde, paddingTop: espacio.s, marginTop: espacio.s },
   anteriorFecha: { color: colores.textoSecundario, fontSize: 13 },
   anteriorMensaje: { color: colores.texto, marginTop: 2 },
