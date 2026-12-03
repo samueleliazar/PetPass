@@ -40,6 +40,7 @@ export default function RootLayout() {
       }}
     >
       <Stack.Screen name="index" />
+      <Stack.Screen name="(pestanas)" options={{ headerShown: false }} />
       <Stack.Screen name="documentos" options={{ title: 'Carnets y documentos' }} />
       <Stack.Screen name="escanear" options={{ title: 'Escanear' }} />
       <Stack.Screen name="documento" options={{ title: 'Documento' }} />

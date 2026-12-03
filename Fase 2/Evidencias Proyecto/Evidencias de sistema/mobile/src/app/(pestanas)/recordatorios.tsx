@@ -9,7 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import { Stack, router, useFocusEffect } from 'expo-router';
-import { api, borrarToken, ErrorApi } from '../api';
+import { api, borrarToken, ErrorApi } from '../../api';
 
 type Estado = 'Pendiente' | 'Enviado' | 'Realizado' | 'Pospuesto' | 'Cancelado';
 

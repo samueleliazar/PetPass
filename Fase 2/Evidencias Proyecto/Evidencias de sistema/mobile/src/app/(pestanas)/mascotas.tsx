@@ -3,11 +3,11 @@ import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator } from '
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { api, borrarToken, ErrorApi } from '../api';
-import { registrarPush, escucharToquesDeNotificacion } from '../push';
-import { color, espacio, fuente, radio, sombraFlotante } from '../tema';
-import { Boton } from '../componentes/Boton';
-import { TarjetaMascota } from '../componentes/TarjetaMascota';
+import { api, borrarToken, ErrorApi } from '../../api';
+import { registrarPush, escucharToquesDeNotificacion } from '../../push';
+import { color, espacio, fuente, radio, sombraFlotante } from '../../tema';
+import { Boton } from '../../componentes/Boton';
+import { TarjetaMascota } from '../../componentes/TarjetaMascota';
 
 type Mascota = {
   _id: string;

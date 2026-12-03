@@ -11,10 +11,10 @@ import {
   Alert,
 } from 'react-native';
 import { Stack, router } from 'expo-router';
-import { api, borrarToken, ErrorApi } from '../api';
-import { quitarPush } from '../push';
-import { limpiarTelefono, validarTelefono } from '../validaciones';
-import { colores, espacio, radio } from '../tema';
+import { api, borrarToken, ErrorApi } from '../../api';
+import { quitarPush } from '../../push';
+import { limpiarTelefono, validarTelefono } from '../../validaciones';
+import { colores, espacio, radio } from '../../tema';
 
 type Perfil = {
   nombre_completo: string;
