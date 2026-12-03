@@ -9,6 +9,8 @@ type Props = {
   detalle: string; // "Perro · Mestizo · 4 años"
   foto?: string | null;
   extraviada: boolean;
+  medallaActiva?: boolean; // llega cuando el backend ya está publicado con el resumen
+  vacunas?: { total: number; vencidas: number; por_vencer: number };
   onPress: () => void;
 };
 
@@ -20,8 +22,35 @@ function estiloEspecie(especie: string) {
   return { icono: 'paw' as const, fondo: '#E3E8F0', tinta: '#33415C' };
 }
 
-export function TarjetaMascota({ nombre, especie, detalle, foto, extraviada, onPress }: Props) {
+export function TarjetaMascota({
+  nombre,
+  especie,
+  detalle,
+  foto,
+  extraviada,
+  medallaActiva,
+  vacunas,
+  onPress,
+}: Props) {
   const esp = estiloEspecie(especie);
+  // Chip de vacunas: vencidas > por vencer > al día (nada si no tiene vacunas registradas)
+function chipVacunas(v?: { total: number; vencidas: number; por_vencer: number }) {
+  if (!v || v.total === 0) return null;
+  if (v.vencidas > 0) {
+    return (
+      <ChipEstado texto={`${v.vencidas} ${v.vencidas === 1 ? 'vacuna vencida' : 'vacunas vencidas'}`} tipo="aviso" />
+    );
+  }
+  if (v.por_vencer > 0) {
+    return (
+      <ChipEstado
+        texto={`${v.por_vencer} ${v.por_vencer === 1 ? 'vacuna por vencer' : 'vacunas por vencer'}`}
+        tipo="aviso"
+      />
+    );
+  }
+  return <ChipEstado texto="Al día" tipo="ok" />;
+}
 
   return (
     <Pressable
@@ -55,7 +84,15 @@ export function TarjetaMascota({ nombre, especie, detalle, foto, extraviada, onP
           {extraviada ? (
             <ChipEstado texto="Extraviada" tipo="extraviado" />
           ) : (
-            <ChipEstado texto="En casa" tipo="ok" />
+            <>
+              {chipVacunas(vacunas)}
+              {medallaActiva === true ? <ChipEstado texto="Medalla activa" tipo="ok" /> : null}
+              {medallaActiva === false ? <ChipEstado texto="Sin medalla" tipo="neutro" /> : null}
+              {/* Servidor antiguo (sin resumen): se mantiene el chip de antes */}
+              {vacunas === undefined && medallaActiva === undefined ? (
+                <ChipEstado texto="En casa" tipo="ok" />
+              ) : null}
+            </>
           )}
         </View>
       </View>

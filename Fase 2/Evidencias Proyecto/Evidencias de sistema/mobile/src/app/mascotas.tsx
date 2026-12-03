@@ -18,6 +18,8 @@ type Mascota = {
   peso_actual?: number | null;
   estado_extraviado: boolean;
   foto_temporal?: string | null; // llega cuando el backend incluye la foto en la lista
+  medalla_activa?: boolean;
+  vacunas?: { total: number; vencidas: number; por_vencer: number };
 };
 
 // Solo lo que esta pantalla necesita de cada recordatorio
@@ -221,6 +223,8 @@ export default function Mascotas() {
               detalle={detalleMascota(item)}
               foto={item.foto_temporal}
               extraviada={item.estado_extraviado}
+              medallaActiva={item.medalla_activa}
+              vacunas={item.vacunas}
               onPress={() => router.push({ pathname: '/mascota/[id]', params: { id: item._id } })}
             />
           )}
