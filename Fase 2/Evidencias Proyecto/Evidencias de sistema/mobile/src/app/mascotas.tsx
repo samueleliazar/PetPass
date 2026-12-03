@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
-import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator, Image } from 'react-native';
+import { useCallback, useEffect, useState, type ComponentProps } from 'react';
+import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { api, borrarToken, ErrorApi } from '../api';
 import { registrarPush, escucharToquesDeNotificacion } from '../push';
-import { colores, espacio, radio, sombra, tarjeta } from '../tema';
+import { color, espacio, fuente, radio, sombraFlotante } from '../tema';
+import { Boton } from '../componentes/Boton';
+import { TarjetaMascota } from '../componentes/TarjetaMascota';
 
 type Mascota = {
   _id: string;
@@ -23,12 +26,31 @@ function textoEdad(edad: Mascota['edad']) {
   return `${edad.anios} ${edad.anios === 1 ? 'año' : 'años'}`;
 }
 
-// Ícono de respaldo cuando la mascota no tiene foto
-function emojiEspecie(especie: string) {
-  const e = especie.toLowerCase();
-  if (e.startsWith('perr')) return '🐶';
-  if (e.startsWith('gat')) return '🐱';
-  return '🐾';
+// "Perro · Mestizo · 4 años"
+function detalleMascota(m: Mascota) {
+  return [m.especie, m.id_raza?.nombre, textoEdad(m.edad)].filter(Boolean).join(' · ');
+}
+
+// Botón redondo del encabezado (campana, perfil)
+function BotonRedondo({
+  icono,
+  etiqueta,
+  onPress,
+}: {
+  icono: ComponentProps<typeof MaterialCommunityIcons>['name'];
+  etiqueta: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta}
+      style={({ pressed }) => [estilos.botonRedondo, pressed && { opacity: 0.7 }]}
+    >
+      <MaterialCommunityIcons name={icono} size={24} color={color.texto} />
+    </Pressable>
+  );
 }
 
 export default function Mascotas() {
@@ -37,7 +59,7 @@ export default function Mascotas() {
   const [refrescando, setRefrescando] = useState(false);
   const [error, setError] = useState('');
 
-  // Espacio que ocupa la barra de navegación de Android (o la barra de inicio del iPhone)
+  // Espacio de la barra de estado arriba y de la barra de Android (o de inicio del iPhone) abajo
   const margenes = useSafeAreaInsets();
 
   const cargar = useCallback(async () => {
@@ -75,38 +97,28 @@ export default function Mascotas() {
   const sinMascotas = !cargando && !error && mascotas.length === 0;
 
   return (
-    <View style={estilos.contenedor}>
-      <Stack.Screen
-        options={{
-          title: 'Mis mascotas',
-          headerTitleAlign: 'center',
-          headerBackVisible: false,
-          headerLeft: () => (
-            <Pressable
-              onPress={() => router.push('/recordatorios')}
-              hitSlop={10}
-              accessibilityLabel="Recordatorios"
-              style={estilos.botonEncabezado}
-            >
-              <Text style={estilos.campana}>🔔</Text>
-            </Pressable>
-          ),
-          headerRight: () => (
-            <Pressable onPress={() => router.push('/perfil')} hitSlop={10}>
-              <Text style={estilos.perfil}>👤 Perfil</Text>
-            </Pressable>
-          ),
-        }}
-      />
+    <View style={estilos.pantalla}>
+      {/* El título sigue siendo "Mis mascotas" para el botón "volver" de iPhone */}
+      <Stack.Screen options={{ title: 'Mis mascotas', headerShown: false }} />
+
+      {/* Encabezado propio */}
+      <View style={[estilos.encabezado, { paddingTop: margenes.top + espacio.m }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={estilos.saludo}>Hola de nuevo</Text>
+          <Text style={estilos.titulo}>Tus mascotas</Text>
+        </View>
+        <BotonRedondo icono="bell-outline" etiqueta="Recordatorios" onPress={() => router.push('/recordatorios')} />
+        <BotonRedondo icono="account-outline" etiqueta="Mi perfil" onPress={() => router.push('/perfil')} />
+      </View>
 
       {cargando ? (
-        <ActivityIndicator size="large" color={colores.primario} style={{ marginTop: 40 }} />
+        <ActivityIndicator size="large" color={color.marca} style={{ marginTop: 40 }} />
       ) : (
         <FlatList
           data={mascotas}
           keyExtractor={(m) => m._id}
           // Espacio al final para que el botón flotante no tape la última mascota
-          contentContainerStyle={{ padding: espacio.l, paddingBottom: 100 + margenes.bottom, flexGrow: 1 }}
+          contentContainerStyle={[estilos.lista, { paddingBottom: 110 + margenes.bottom }]}
           refreshing={refrescando}
           onRefresh={() => {
             setRefrescando(true);
@@ -117,59 +129,27 @@ export default function Mascotas() {
             sinMascotas ? (
               // Primera vez: se explica qué hacer y para qué sirve PetPass
               <View style={estilos.vacioCaja}>
-                <Text style={estilos.vacioIcono}>🐾</Text>
+                <View style={estilos.vacioIcono}>
+                  <MaterialCommunityIcons name="paw" size={48} color={color.marca} />
+                </View>
                 <Text style={estilos.vacioTitulo}>Agrega tu primera mascota</Text>
                 <Text style={estilos.vacioTexto}>
                   Guarda su historial clínico, recibe recordatorios de sus vacunas y vincula su medalla de
                   emergencia.
                 </Text>
-                <Pressable style={estilos.vacioBoton} onPress={() => router.push('/nueva-mascota')}>
-                  <Text style={estilos.vacioBotonTexto}>＋ Agregar mascota</Text>
-                </Pressable>
+                <Boton texto="Agregar mascota" icono="plus" onPress={() => router.push('/nueva-mascota')} />
               </View>
             ) : undefined
           }
           renderItem={({ item }) => (
-            <Pressable
-              style={estilos.tarjeta}
+            <TarjetaMascota
+              nombre={item.nombre}
+              especie={item.especie}
+              detalle={detalleMascota(item)}
+              foto={item.foto_temporal}
+              extraviada={item.estado_extraviado}
               onPress={() => router.push({ pathname: '/mascota/[id]', params: { id: item._id } })}
-            >
-              <View style={estilos.avatar}>
-                {item.foto_temporal ? (
-                  <Image source={{ uri: item.foto_temporal }} style={estilos.avatarFoto} />
-                ) : (
-                  <Text style={estilos.avatarEmoji}>{emojiEspecie(item.especie)}</Text>
-                )}
-              </View>
-
-              <View style={{ flex: 1 }}>
-                <Text style={estilos.nombre} numberOfLines={1}>
-                  {item.nombre}
-                </Text>
-                <Text style={estilos.detalle} numberOfLines={1}>
-                  {item.especie}
-                  {item.id_raza ? ` · ${item.id_raza.nombre}` : ''}
-                </Text>
-                <Text style={estilos.detalle}>
-                  {textoEdad(item.edad)}
-                  {item.peso_actual != null ? ` · ${item.peso_actual} kg` : ''}
-                </Text>
-                <View
-                  style={[estilos.estado, item.estado_extraviado ? estilos.estadoPerdida : estilos.estadoCasa]}
-                >
-                  <Text
-                    style={[
-                      estilos.estadoTexto,
-                      { color: item.estado_extraviado ? colores.peligro : colores.primarioOscuro },
-                    ]}
-                  >
-                    {item.estado_extraviado ? 'Extraviada' : 'En casa'}
-                  </Text>
-                </View>
-              </View>
-
-              <Text style={estilos.chevron}>›</Text>
-            </Pressable>
+            />
           )}
         />
       )}
@@ -177,10 +157,17 @@ export default function Mascotas() {
       {/* Si no hay mascotas, el botón grande de la pantalla vacía reemplaza al flotante */}
       {!sinMascotas && !cargando && (
         <Pressable
-          style={[estilos.botonFlotante, { bottom: 24 + margenes.bottom }]}
+          style={({ pressed }) => [
+            estilos.botonFlotante,
+            { bottom: espacio.xl + margenes.bottom },
+            pressed && { opacity: 0.9 },
+          ]}
           onPress={() => router.push('/nueva-mascota')}
+          accessibilityRole="button"
+          accessibilityLabel="Agregar mascota"
         >
-          <Text style={estilos.botonFlotanteTexto}>＋ Agregar mascota</Text>
+          <MaterialCommunityIcons name="plus" size={22} color={color.blanco} />
+          <Text style={estilos.botonFlotanteTexto}>Agregar mascota</Text>
         </Pressable>
       )}
     </View>
@@ -188,52 +175,65 @@ export default function Mascotas() {
 }
 
 const estilos = StyleSheet.create({
-  contenedor: { flex: 1, backgroundColor: colores.fondo },
-  botonEncabezado: { paddingRight: espacio.m },
-  campana: { fontSize: 22 },
-  perfil: { color: colores.primario, fontSize: 16, fontWeight: '600' },
+  pantalla: { flex: 1, backgroundColor: color.fondo },
 
-  tarjeta: { ...tarjeta, flexDirection: 'row', alignItems: 'center', gap: espacio.m },
-  avatar: {
-    width: 64, height: 64, borderRadius: 32, backgroundColor: colores.primarioClaro,
-    alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+  encabezado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacio.s,
+    paddingHorizontal: espacio.xl,
+    paddingBottom: espacio.s,
   },
-  avatarFoto: { width: 64, height: 64 },
-  avatarEmoji: { fontSize: 32 },
-  nombre: { fontSize: 19, fontWeight: '700', color: colores.texto },
-  detalle: { color: colores.textoSecundario, marginTop: 2, fontSize: 14 },
-  estado: {
-    alignSelf: 'flex-start', borderRadius: radio.total, paddingHorizontal: 10, paddingVertical: 3,
-    marginTop: espacio.s,
+  saludo: { fontFamily: fuente.seminegrita, fontSize: 15, color: color.textoSuave },
+  titulo: { fontFamily: fuente.titulo, fontSize: 28, color: color.texto },
+  botonRedondo: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: color.tarjeta,
+    borderWidth: 1,
+    borderColor: color.borde,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  estadoCasa: { backgroundColor: colores.primarioClaro },
-  estadoPerdida: { backgroundColor: colores.peligroClaro },
-  estadoTexto: { fontSize: 12, fontWeight: '700' },
-  chevron: { fontSize: 26, color: colores.textoTenue },
 
-  vacioCaja: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: espacio.xl },
-  vacioIcono: { fontSize: 64, marginBottom: espacio.m },
-  vacioTitulo: { fontSize: 22, fontWeight: '700', color: colores.texto, textAlign: 'center' },
+  lista: { paddingHorizontal: espacio.xl, paddingTop: espacio.m, flexGrow: 1 },
+
+  vacioCaja: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: espacio.l },
+  vacioIcono: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: color.marcaSuave,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: espacio.l,
+  },
+  vacioTitulo: { fontFamily: fuente.titulo, fontSize: 22, color: color.texto, textAlign: 'center' },
   vacioTexto: {
-    fontSize: 15, color: colores.textoSecundario, textAlign: 'center', marginTop: espacio.s,
-    marginBottom: espacio.xl, lineHeight: 21,
+    fontFamily: fuente.texto,
+    fontSize: 15,
+    lineHeight: 21,
+    color: color.textoSuave,
+    textAlign: 'center',
+    marginTop: espacio.s,
+    marginBottom: espacio.xl,
   },
-  vacioBoton: {
-    backgroundColor: colores.primario, borderRadius: radio.total, paddingHorizontal: espacio.xl,
-    paddingVertical: 14, ...sombra,
-  },
-  vacioBotonTexto: { color: '#fff', fontSize: 16, fontWeight: '700' },
 
-  error: { color: colores.peligro, textAlign: 'center', marginBottom: espacio.m },
+  error: { fontFamily: fuente.seminegrita, color: color.error, textAlign: 'center', marginBottom: espacio.m },
+
   botonFlotante: {
     position: 'absolute',
-    right: espacio.l,
-    backgroundColor: colores.primario,
-    borderRadius: radio.total,
-    paddingHorizontal: espacio.xl,
-    paddingVertical: 14,
-    ...sombra,
-    elevation: 6,
+    right: espacio.xl,
+    height: 56,
+    paddingLeft: 18,
+    paddingRight: 22,
+    borderRadius: radio.pildora,
+    backgroundColor: color.marca,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    ...sombraFlotante,
   },
-  botonFlotanteTexto: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  botonFlotanteTexto: { fontFamily: fuente.titulo, fontSize: 16, color: color.blanco },
 });
