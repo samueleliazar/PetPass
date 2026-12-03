@@ -1,12 +1,42 @@
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import {
+  useFonts,
+  Nunito_500Medium,
+  Nunito_600SemiBold,
+  Nunito_700Bold,
+  Nunito_800ExtraBold,
+} from '@expo-google-fonts/nunito';
+import { color, fuente } from '../tema';
+
+// Mantener la pantalla de carga hasta que la fuente Nunito esté lista
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  const [fuentesListas, errorFuentes] = useFonts({
+    Nunito_500Medium,
+    Nunito_600SemiBold,
+    Nunito_700Bold,
+    Nunito_800ExtraBold,
+  });
+
+  useEffect(() => {
+    if (fuentesListas || errorFuentes) SplashScreen.hideAsync().catch(() => {});
+  }, [fuentesListas, errorFuentes]);
+
+  // Si la fuente no se pudo cargar, la app sigue igual con la fuente del sistema
+  if (!fuentesListas && !errorFuentes) return null;
+
   return (
-     <Stack
+    <Stack
       screenOptions={{
-        headerTintColor: '#2e7d32',
+        headerTintColor: color.marca,
         headerTransparent: false,
-        headerStyle: { backgroundColor: '#ffffff' },
+        headerStyle: { backgroundColor: color.fondo },
+        headerShadowVisible: false,
+        headerTitleStyle: { fontFamily: fuente.negrita, color: color.texto },
+        contentStyle: { backgroundColor: color.fondo },
       }}
     >
       <Stack.Screen name="index" />
