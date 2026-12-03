@@ -516,13 +516,13 @@ export default function FichaMascota() {
       <BotonFlotante
         opciones={[
           {
-            icono: '📝',
+            icono: 'pencil-plus-outline',
             texto: 'Registro manual',
             descripcion: 'Vacuna, tratamiento, receta, control o peso',
             onPress: () => irA('/nuevo-evento'),
           },
           {
-            icono: '📷',
+            icono: 'camera-outline',
             texto: 'Escanear carnet',
             descripcion: 'La app lee el carnet y tú revisas los datos',
             onPress: () => router.push({ pathname: '/escanear', params: { id: ficha._id } }),

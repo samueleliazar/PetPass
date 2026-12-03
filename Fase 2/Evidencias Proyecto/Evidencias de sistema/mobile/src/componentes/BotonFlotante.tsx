@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colores, espacio, radio, sombra } from '../tema';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { color, espacio, fuente, radio, sombraFlotante } from '../tema';
 
-export type OpcionMenu = { icono: string; texto: string; descripcion?: string; onPress: () => void };
+type NombreIcono = ComponentProps<typeof MaterialCommunityIcons>['name'];
+
+export type OpcionMenu = { icono: NombreIcono; texto: string; descripcion?: string; onPress: () => void };
 
 type Props = { etiqueta?: string; titulo?: string; opciones: OpcionMenu[] };
 
@@ -20,30 +23,53 @@ export function BotonFlotante({ etiqueta = 'Registrar', titulo = '¿Qué quieres
   return (
     <>
       <Pressable
-        style={[estilos.boton, { bottom: insets.bottom + espacio.l }]}
+        style={({ pressed }) => [
+          estilos.boton,
+          { bottom: insets.bottom + espacio.xl },
+          pressed && { opacity: 0.9 },
+        ]}
         onPress={() => setAbierto(true)}
         accessibilityRole="button"
         accessibilityLabel={etiqueta}
       >
-        <Text style={estilos.botonTexto}>＋ {etiqueta}</Text>
+        <MaterialCommunityIcons name="plus" size={22} color={color.blanco} />
+        <Text style={estilos.botonTexto}>{etiqueta}</Text>
       </Pressable>
 
       <Modal visible={abierto} transparent animationType="slide" onRequestClose={() => setAbierto(false)}>
         <View style={estilos.capa}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setAbierto(false)} />
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setAbierto(false)}
+            accessibilityLabel="Cerrar menú"
+          />
           <View style={[estilos.hoja, { paddingBottom: insets.bottom + espacio.l }]}>
             <View style={estilos.asa} />
             <Text style={estilos.titulo}>{titulo}</Text>
-            {opciones.map((o) => (
-              <Pressable key={o.texto} style={estilos.opcion} onPress={() => elegir(o)}>
-                <Text style={estilos.icono}>{o.icono}</Text>
+
+            {opciones.map((o, i) => (
+              <Pressable
+                key={o.texto}
+                style={({ pressed }) => [
+                  estilos.opcion,
+                  i < opciones.length - 1 && estilos.opcionBorde,
+                  pressed && { opacity: 0.7 },
+                ]}
+                onPress={() => elegir(o)}
+                accessibilityRole="button"
+              >
+                <View style={estilos.icono}>
+                  <MaterialCommunityIcons name={o.icono} size={24} color={color.marca} />
+                </View>
                 <View style={{ flex: 1 }}>
                   <Text style={estilos.opcionTexto}>{o.texto}</Text>
                   {o.descripcion ? <Text style={estilos.opcionDesc}>{o.descripcion}</Text> : null}
                 </View>
+                <MaterialCommunityIcons name="chevron-right" size={24} color={color.iconoSuave} />
               </Pressable>
             ))}
-            <Pressable style={estilos.cancelar} onPress={() => setAbierto(false)}>
+
+            <Pressable style={estilos.cancelar} onPress={() => setAbierto(false)} accessibilityRole="button">
               <Text style={estilos.cancelarTexto}>Cancelar</Text>
             </Pressable>
           </View>
@@ -56,35 +82,48 @@ export function BotonFlotante({ etiqueta = 'Registrar', titulo = '¿Qué quieres
 const estilos = StyleSheet.create({
   boton: {
     position: 'absolute',
-    right: espacio.l,
-    backgroundColor: colores.primario,
-    borderRadius: radio.total,
-    paddingHorizontal: espacio.xl,
-    paddingVertical: 14,
-    ...sombra,
-    elevation: 6,
+    right: espacio.xl,
+    height: 56,
+    paddingLeft: 18,
+    paddingRight: 22,
+    borderRadius: radio.pildora,
+    backgroundColor: color.marca,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    ...sombraFlotante,
   },
-  botonTexto: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  capa: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  botonTexto: { fontFamily: fuente.titulo, fontSize: 16, color: color.blanco },
+
+  capa: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(31,42,36,0.45)' },
   hoja: {
-    backgroundColor: colores.superficie,
-    borderTopLeftRadius: radio.l,
-    borderTopRightRadius: radio.l,
-    paddingHorizontal: espacio.l,
+    backgroundColor: color.fondo,
+    borderTopLeftRadius: radio.grande,
+    borderTopRightRadius: radio.grande,
+    paddingHorizontal: espacio.xl,
     paddingTop: espacio.s,
   },
   asa: {
-    width: 40, height: 4, borderRadius: 2, backgroundColor: colores.borde,
-    alignSelf: 'center', marginBottom: espacio.m,
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: color.bordeCampo,
+    alignSelf: 'center',
+    marginBottom: espacio.m,
   },
-  titulo: { fontSize: 18, fontWeight: '700', color: colores.texto, marginBottom: espacio.s },
-  opcion: {
-    flexDirection: 'row', alignItems: 'center', paddingVertical: espacio.m,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colores.borde,
+  titulo: { fontFamily: fuente.titulo, fontSize: 20, color: color.texto, marginBottom: espacio.s },
+  opcion: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, paddingVertical: 14 },
+  opcionBorde: { borderBottomWidth: 1, borderBottomColor: color.separador },
+  icono: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: color.marcaSuave,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  icono: { fontSize: 24, width: 40 },
-  opcionTexto: { fontSize: 16, fontWeight: '600', color: colores.texto },
-  opcionDesc: { fontSize: 13, color: colores.textoSecundario, marginTop: 2 },
-  cancelar: { paddingVertical: espacio.l, alignItems: 'center' },
-  cancelarTexto: { fontSize: 16, color: colores.textoSecundario, fontWeight: '600' },
+  opcionTexto: { fontFamily: fuente.titulo, fontSize: 16, color: color.texto },
+  opcionDesc: { fontFamily: fuente.texto, fontSize: 13, color: color.textoSuave, marginTop: 2 },
+  cancelar: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: espacio.s },
+  cancelarTexto: { fontFamily: fuente.negrita, fontSize: 16, color: color.textoSuave },
 });
