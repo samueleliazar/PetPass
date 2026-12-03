@@ -20,6 +20,18 @@ type Mascota = {
   foto_temporal?: string | null; // llega cuando el backend incluye la foto en la lista
 };
 
+// Solo lo que esta pantalla necesita de cada recordatorio
+type Recordatorio = {
+  _id: string;
+  titulo: string;
+  fecha_programada: string;
+  estado: string;
+  id_mascota: { _id: string; nombre: string } | null;
+};
+
+const ABIERTOS = ['Pendiente', 'Pospuesto', 'Enviado'];
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
 function textoEdad(edad: Mascota['edad']) {
   if (!edad) return '';
   if (edad.anios === 0) return `${edad.meses} ${edad.meses === 1 ? 'mes' : 'meses'}`;
@@ -31,30 +43,48 @@ function detalleMascota(m: Mascota) {
   return [m.especie, m.id_raza?.nombre, textoEdad(m.edad)].filter(Boolean).join(' · ');
 }
 
-// Botón redondo del encabezado (campana, perfil)
+// "Hoy 09:00", "Mañana 09:00" o "15 ene 09:00" (hora del teléfono)
+function cuando(iso: string) {
+  const d = new Date(iso);
+  const hora = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const hoy = new Date();
+  const manana = new Date();
+  manana.setDate(hoy.getDate() + 1);
+  if (d.toDateString() === hoy.toDateString()) return `Hoy ${hora}`;
+  if (d.toDateString() === manana.toDateString()) return `Mañana ${hora}`;
+  return `${d.getDate()} ${MESES[d.getMonth()]} ${hora}`;
+}
+
+// Botón redondo del encabezado (campana, perfil), con punto naranja opcional
 function BotonRedondo({
   icono,
   etiqueta,
   onPress,
+  punto,
 }: {
   icono: ComponentProps<typeof MaterialCommunityIcons>['name'];
   etiqueta: string;
   onPress: () => void;
+  punto?: boolean;
 }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={etiqueta}
+      accessibilityLabel={punto ? `${etiqueta}, tienes pendientes` : etiqueta}
       style={({ pressed }) => [estilos.botonRedondo, pressed && { opacity: 0.7 }]}
     >
       <MaterialCommunityIcons name={icono} size={24} color={color.texto} />
+      {punto ? <View style={estilos.punto} /> : null}
     </Pressable>
   );
 }
 
 export default function Mascotas() {
   const [mascotas, setMascotas] = useState<Mascota[]>([]);
+  const [nombreTutor, setNombreTutor] = useState('');
+  const [proximo, setProximo] = useState<Recordatorio | null>(null);
+  const [pendientes, setPendientes] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);
   const [error, setError] = useState('');
@@ -65,8 +95,21 @@ export default function Mascotas() {
   const cargar = useCallback(async () => {
     try {
       setError('');
-      const datos = await api<Mascota[]>('/mascotas');
+      // El perfil y los recordatorios son extras: si fallan, la lista de mascotas igual se muestra
+      const [datos, perfil, recordatorios] = await Promise.all([
+        api<Mascota[]>('/mascotas'),
+        api<{ nombre_completo: string }>('/auth/perfil').catch(() => null),
+        api<Recordatorio[]>('/recordatorios').catch(() => [] as Recordatorio[]),
+      ]);
       setMascotas(datos);
+      setNombreTutor(perfil?.nombre_completo.trim().split(/\s+/)[0] ?? '');
+
+      const abiertos = recordatorios.filter((r) => ABIERTOS.includes(r.estado));
+      const futuros = abiertos
+        .filter((r) => new Date(r.fecha_programada).getTime() >= Date.now())
+        .sort((a, b) => a.fecha_programada.localeCompare(b.fecha_programada));
+      setProximo(futuros[0] ?? null);
+      setPendientes(abiertos.length);
     } catch (e) {
       // Token vencido o inválido → volver al login
       if (e instanceof ErrorApi && e.status === 401) {
@@ -96,6 +139,22 @@ export default function Mascotas() {
 
   const sinMascotas = !cargando && !error && mascotas.length === 0;
 
+  const avisoProximo = proximo ? (
+    <Pressable
+      style={({ pressed }) => [estilos.aviso, pressed && { opacity: 0.85 }]}
+      onPress={() => router.push('/recordatorios')}
+      accessibilityRole="button"
+      accessibilityLabel={`Próximo recordatorio: ${cuando(proximo.fecha_programada)}, ${proximo.titulo}`}
+    >
+      <MaterialCommunityIcons name="bell-ring-outline" size={22} color={color.alertaTexto} />
+      <Text style={estilos.avisoTexto} numberOfLines={2}>
+        <Text style={estilos.avisoFuerte}>{cuando(proximo.fecha_programada)}</Text>
+        {` · ${proximo.titulo}${proximo.id_mascota ? ` de ${proximo.id_mascota.nombre}` : ''}`}
+      </Text>
+      <MaterialCommunityIcons name="chevron-right" size={22} color={color.alertaTexto} />
+    </Pressable>
+  ) : null;
+
   return (
     <View style={estilos.pantalla}>
       {/* El título sigue siendo "Mis mascotas" para el botón "volver" de iPhone */}
@@ -104,10 +163,17 @@ export default function Mascotas() {
       {/* Encabezado propio */}
       <View style={[estilos.encabezado, { paddingTop: margenes.top + espacio.m }]}>
         <View style={{ flex: 1 }}>
-          <Text style={estilos.saludo}>Hola de nuevo</Text>
+          <Text style={estilos.saludo} numberOfLines={1}>
+            {nombreTutor ? `Hola, ${nombreTutor}` : 'Hola de nuevo'}
+          </Text>
           <Text style={estilos.titulo}>Tus mascotas</Text>
         </View>
-        <BotonRedondo icono="bell-outline" etiqueta="Recordatorios" onPress={() => router.push('/recordatorios')} />
+        <BotonRedondo
+          icono="bell-outline"
+          etiqueta="Recordatorios"
+          onPress={() => router.push('/recordatorios')}
+          punto={pendientes > 0}
+        />
         <BotonRedondo icono="account-outline" etiqueta="Mi perfil" onPress={() => router.push('/perfil')} />
       </View>
 
@@ -124,7 +190,14 @@ export default function Mascotas() {
             setRefrescando(true);
             cargar();
           }}
-          ListHeaderComponent={error ? <Text style={estilos.error}>{error}</Text> : undefined}
+          ListHeaderComponent={
+            error || avisoProximo ? (
+              <>
+                {error ? <Text style={estilos.error}>{error}</Text> : null}
+                {avisoProximo}
+              </>
+            ) : undefined
+          }
           ListEmptyComponent={
             sinMascotas ? (
               // Primera vez: se explica qué hacer y para qué sirve PetPass
@@ -196,6 +269,30 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  punto: {
+    position: 'absolute',
+    top: 9,
+    right: 10,
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: color.alerta,
+    borderWidth: 2,
+    borderColor: color.blanco,
+  },
+
+  aviso: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacio.m,
+    backgroundColor: color.alertaSuave,
+    borderRadius: radio.medio,
+    paddingVertical: espacio.m,
+    paddingHorizontal: 14,
+    marginBottom: espacio.m,
+  },
+  avisoTexto: { flex: 1, fontFamily: fuente.texto, fontSize: 14, lineHeight: 19, color: color.alertaTexto },
+  avisoFuerte: { fontFamily: fuente.titulo },
 
   lista: { paddingHorizontal: espacio.xl, paddingTop: espacio.m, flexGrow: 1 },
 
