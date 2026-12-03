@@ -1,19 +1,12 @@
 import { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  ScrollView,
-  Image,
-} from 'react-native';
+import { View, Text, Pressable, StyleSheet, KeyboardAvoidingView, ScrollView } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { api, guardarToken } from '../api';
-import { colores, espacio, radio } from '../tema';
+import { color, espacio, fuente } from '../tema';
+import { Boton } from '../componentes/Boton';
+import { Campo } from '../componentes/Campo';
 
 type RespuestaLogin = {
   token: string;
@@ -53,27 +46,45 @@ export default function Login() {
     }
   }
 
+  const botonVerClave = (
+    <Pressable
+      onPress={() => setVerClave((v) => !v)}
+      style={estilos.ojo}
+      accessibilityRole="button"
+      accessibilityLabel={verClave ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+    >
+      <MaterialCommunityIcons
+        name={verClave ? 'eye-off-outline' : 'eye-outline'}
+        size={22}
+        color={color.textoSuave}
+      />
+    </Pressable>
+  );
+
   return (
-    <KeyboardAvoidingView style={estilos.contenedor} behavior="padding">
+    <KeyboardAvoidingView style={estilos.pantalla} behavior="padding">
       <Stack.Screen options={{ headerShown: false }} />
 
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" bounces={false}>
-        {/* Portada: ícono de la app, nombre y lema */}
-        <View style={[estilos.portada, { paddingTop: insets.top + espacio.xxl }]}>
-          <Image source={require('../../assets/images/icon.png')} style={estilos.logo} />
+        {/* Portada verde: medalla, nombre y lema */}
+        <View style={[estilos.portada, { paddingTop: insets.top + 48 }]}>
+          <View style={estilos.medalla} accessible accessibilityLabel="Logo de PetPass">
+            <MaterialCommunityIcons name="paw" size={54} color={color.marca} />
+            <View style={estilos.cruz}>
+              <MaterialCommunityIcons name="plus" size={16} color={color.blanco} />
+            </View>
+          </View>
           <Text style={estilos.titulo}>PetPass</Text>
-          <Text style={estilos.subtitulo}>La ficha médica de tu mascota</Text>
+          <Text style={estilos.lema}>La libreta clínica de tu mascota, con medalla de emergencia.</Text>
         </View>
 
         {/* Formulario */}
-        <View style={[estilos.formulario, { paddingBottom: insets.bottom + espacio.xl }]}>
-          <Text style={estilos.bienvenida}>Inicia sesión</Text>
+        <View style={estilos.formulario}>
+          <Text style={estilos.saludo}>Hola de nuevo</Text>
 
-          <Text style={estilos.etiqueta}>Correo</Text>
-          <TextInput
-            style={estilos.input}
+          <Campo
+            etiqueta="Correo"
             placeholder="nombre@correo.cl"
-            placeholderTextColor={colores.textoTenue}
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -81,89 +92,96 @@ export default function Login() {
             autoComplete="email"
           />
 
-          <Text style={estilos.etiqueta}>Contraseña</Text>
-          <View style={estilos.campoClave}>
-            <TextInput
-              style={estilos.inputClave}
-              placeholder="Tu contraseña"
-              placeholderTextColor={colores.textoTenue}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!verClave}
-              autoCapitalize="none"
-            />
-            <Pressable
-              onPress={() => setVerClave((v) => !v)}
-              hitSlop={10}
-              accessibilityLabel={verClave ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-            >
-              <Text style={estilos.verClave}>{verClave ? 'Ocultar' : 'Mostrar'}</Text>
-            </Pressable>
-          </View>
+          <Campo
+            etiqueta="Contraseña"
+            placeholder="Tu contraseña"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!verClave}
+            autoCapitalize="none"
+            accion={botonVerClave}
+          />
 
-          {error ? <Text style={estilos.error}>{error}</Text> : null}
-
-          <Pressable
-            style={[estilos.boton, (cargando || !completo) && estilos.botonDesactivado]}
-            onPress={iniciarSesion}
-            disabled={cargando || !completo}
-          >
-            {cargando ? <ActivityIndicator color="#fff" /> : <Text style={estilos.textoBoton}>Iniciar sesión</Text>}
-          </Pressable>
-
-          <Pressable onPress={() => router.push('/recuperar')} style={estilos.enlaceCaja} hitSlop={6}>
+          <Pressable onPress={() => router.push('/recuperar')} style={estilos.olvido} hitSlop={6}>
             <Text style={estilos.enlace}>¿Olvidaste tu contraseña?</Text>
           </Pressable>
 
-          <View style={estilos.separador} />
+          {error ? <Text style={estilos.error}>{error}</Text> : null}
 
-          <Pressable onPress={() => router.push('/registro')} style={estilos.enlaceCaja} hitSlop={6}>
-            <Text style={estilos.textoRegistro}>
-              ¿No tienes cuenta? <Text style={estilos.enlace}>Crear una</Text>
-            </Text>
-          </Pressable>
+          <Boton texto="Iniciar sesión" onPress={iniciarSesion} cargando={cargando} desactivado={!completo} />
         </View>
+
+        {/* Pie */}
+        <Pressable
+          onPress={() => router.push('/registro')}
+          style={[estilos.pie, { paddingBottom: insets.bottom + espacio.xxl }]}
+          hitSlop={6}
+        >
+          <Text style={estilos.textoPie}>
+            ¿Primera vez en PetPass? <Text style={estilos.enlaceFuerte}>Crear cuenta</Text>
+          </Text>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const estilos = StyleSheet.create({
-  contenedor: { flex: 1, backgroundColor: colores.primario },
+  pantalla: { flex: 1, backgroundColor: color.fondo },
 
-  portada: { alignItems: 'center', paddingBottom: espacio.xxl + espacio.m, paddingHorizontal: espacio.xl },
-  logo: { width: 96, height: 96, borderRadius: 24, borderWidth: 3, borderColor: '#fff', marginBottom: espacio.m },
-  titulo: { fontSize: 34, fontWeight: '800', color: '#fff' },
-  subtitulo: { fontSize: 16, color: colores.primarioClaro, marginTop: 4 },
-
-  formulario: {
-    flex: 1,
-    backgroundColor: colores.superficie,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: espacio.xl,
-    paddingTop: espacio.xl,
+  portada: {
+    backgroundColor: color.marca,
+    alignItems: 'center',
+    paddingHorizontal: 28,
+    paddingBottom: 48,
+    borderBottomLeftRadius: 36,
+    borderBottomRightRadius: 36,
+    gap: 12,
   },
-  bienvenida: { fontSize: 22, fontWeight: '700', color: colores.texto, marginBottom: espacio.l },
-  etiqueta: { fontSize: 14, fontWeight: '600', color: colores.texto, marginBottom: 6 },
-  input: {
-    borderWidth: 1, borderColor: colores.borde, borderRadius: radio.m, padding: 14,
-    fontSize: 16, marginBottom: espacio.l, color: colores.texto,
+  medalla: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: color.blanco,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  campoClave: {
-    flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colores.borde,
-    borderRadius: radio.m, paddingRight: 14, marginBottom: espacio.l,
+  cruz: {
+    position: 'absolute',
+    right: 2,
+    top: 2,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: color.alerta,
+    borderWidth: 3,
+    borderColor: color.blanco,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  inputClave: { flex: 1, padding: 14, fontSize: 16, color: colores.texto },
-  verClave: { color: colores.primario, fontWeight: '600', fontSize: 14 },
+  titulo: { fontFamily: fuente.titulo, fontSize: 38, color: color.blanco, letterSpacing: -0.5 },
+  lema: {
+    fontFamily: fuente.texto,
+    fontSize: 16,
+    lineHeight: 22,
+    color: color.marcaSuave,
+    textAlign: 'center',
+    maxWidth: 280,
+  },
 
-  error: { color: colores.peligro, marginBottom: espacio.m, textAlign: 'center' },
-  boton: { backgroundColor: colores.primario, padding: 16, borderRadius: radio.m, alignItems: 'center' },
-  botonDesactivado: { opacity: 0.5 },
-  textoBoton: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  formulario: { paddingHorizontal: 28, paddingTop: 32 },
+  saludo: { fontFamily: fuente.titulo, fontSize: 24, color: color.texto, marginBottom: espacio.l },
+  ojo: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -10 },
+  olvido: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', marginTop: -espacio.m },
+  enlace: { fontFamily: fuente.negrita, fontSize: 14, color: color.marca },
+  error: {
+    fontFamily: fuente.seminegrita,
+    color: color.error,
+    textAlign: 'center',
+    marginBottom: espacio.m,
+  },
 
-  enlaceCaja: { marginTop: espacio.l, alignItems: 'center' },
-  enlace: { color: colores.primario, fontWeight: '700', fontSize: 15 },
-  separador: { height: StyleSheet.hairlineWidth, backgroundColor: colores.borde, marginTop: espacio.l },
-  textoRegistro: { color: colores.textoSecundario, fontSize: 15 },
+  pie: { marginTop: 'auto', alignItems: 'center', paddingTop: espacio.xl },
+  textoPie: { fontFamily: fuente.texto, fontSize: 15, color: color.textoSuave },
+  enlaceFuerte: { fontFamily: fuente.titulo, color: color.marca },
 });
