@@ -6,6 +6,7 @@ import { Raza } from '../models/Raza';
 import { AlertaExtravio } from '../models/AlertaExtravio';
 import { registrarLectura, guardarUbicacion } from '../services/lecturas';
 import { fotoTemporal } from '../services/gcp';
+import { qrSvg } from '../services/qr';
 
 export const fichaPublicaRouter = Router();
 
@@ -69,6 +70,81 @@ function pagina(titulo: string, cuerpo: string): string {
 </style>
 </head>
 <body><main>${cuerpo}<p class="pie">Ficha de emergencia · PetPass</p></main></body>
+</html>`;
+}
+
+// "+56912345678" → "+56 9 1234 5678" (más fácil de leer en un afiche)
+function formatearTelefono(telefono: string): string {
+  const m = /^\+569(\d{4})(\d{4})$/.exec(telefono);
+  return m ? `+56 9 ${m[1]} ${m[2]}` : telefono;
+}
+
+// Página del afiche "SE BUSCA": hoja tamaño carta/A4 lista para imprimir o guardar como PDF
+function paginaAfiche(nombre: string, cuerpo: string): string {
+  return `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SE BUSCA: ${esc(nombre)} · PetPass</title>
+<style>
+  * { box-sizing: border-box; }
+  @page { size: A4 portrait; margin: 10mm; }
+  body { margin: 0; font-family: -apple-system, system-ui, Roboto, Arial, sans-serif; background: #eee; color: #111; }
+  .acciones { max-width: 720px; margin: 0 auto; padding: 12px 16px; display: flex; gap: 10px; }
+  .acciones button { flex: 1; font: inherit; font-size: 16px; font-weight: 600; padding: 14px;
+                     border-radius: 12px; border: 2px solid #2e7d32; cursor: pointer; }
+  .imprimir { background: #2e7d32; color: #fff; }
+  .compartir { background: #fff; color: #2e7d32; }
+  .hoja { max-width: 720px; margin: 0 auto 24px; background: #fff; padding: 24px; text-align: center;
+          border-top: 18px solid #c62828; }
+  .titulo { margin: 0; font-size: 64px; line-height: 1; font-weight: 900; letter-spacing: 4px; color: #c62828; }
+  .foto { display: block; width: 100%; max-width: 440px; aspect-ratio: 1; object-fit: cover;
+          margin: 16px auto; border-radius: 12px; background: #e8f5e9; }
+  .sinfoto { display: flex; align-items: center; justify-content: center; font-size: 120px; }
+  .nombre { margin: 8px 0 0; font-size: 48px; font-weight: 800; }
+  .sub { margin: 4px 0; font-size: 20px; color: #444; }
+  .mensaje { font-size: 22px; margin: 16px 0; line-height: 1.35; }
+  .detalle { font-size: 18px; color: #333; margin: 4px 0; }
+  .critica { display: inline-block; background: #fff3e0; color: #e65100; font-weight: 700;
+             padding: 6px 12px; border-radius: 8px; margin-top: 10px; font-size: 17px; }
+  .telefono { margin: 18px 0 6px; font-size: 20px; }
+  .telefono strong { display: block; font-size: 40px; letter-spacing: 1px; }
+  .qr { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 18px;
+        padding-top: 16px; border-top: 2px dashed #bbb; text-align: left; }
+  .qr svg { width: 150px; height: 150px; flex: none; }
+  .qr p { margin: 0; font-size: 18px; max-width: 280px; }
+  .pie { margin-top: 14px; font-size: 13px; color: #888; }
+  @media (max-width: 480px) {
+    .titulo { font-size: 48px; } .nombre { font-size: 36px; } .telefono strong { font-size: 30px; }
+    .qr { flex-direction: column; text-align: center; }
+  }
+  @media print {
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { background: #fff; }
+    .acciones { display: none; }
+    .hoja { max-width: none; margin: 0; padding: 0; border-top-width: 14px; }
+    .foto { max-width: 95mm; }
+  }
+</style>
+</head>
+<body>
+<div class="acciones">
+  <button class="imprimir" type="button" onclick="window.print()">🖨️ Imprimir o guardar PDF</button>
+  <button class="compartir" type="button" id="btnCompartir">📤 Compartir</button>
+</div>
+<div class="hoja">${cuerpo}</div>
+<script>
+(function () {
+  var btn = document.getElementById('btnCompartir');
+  if (!navigator.share) { btn.style.display = 'none'; return; }
+  btn.addEventListener('click', function () {
+    navigator.share({ title: document.title, url: location.href }).catch(function () {});
+  });
+})();
+</script>
+</body>
 </html>`;
 }
 
@@ -288,4 +364,86 @@ fichaPublicaRouter.post('/e/:token/ubicacion', async (req, res) => {
     return;
   }
   res.json({ ok: true });
+});
+
+// Recta final: GET /e/:token/afiche → afiche "SE BUSCA" para imprimir o compartir. Sin login.
+// Solo existe mientras la mascota está reportada como extraviada (con la alerta ACTIVA).
+fichaPublicaRouter.get('/e/:token/afiche', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+
+  const { token } = req.params;
+  const noDisponible = (titulo: string, texto: string) =>
+    res
+      .status(404)
+      .send(
+        pagina(
+          titulo,
+          `<div class="tarjeta cabecera"><div class="foto">🐾</div>
+           <h1>${esc(titulo)}</h1><p class="sub">${texto}</p></div>`
+        )
+      );
+
+  if (!/^[A-Za-z0-9_-]{10,64}$/.test(token)) {
+    return noDisponible('Afiche no encontrado', 'Esta medalla no existe o fue desactivada por su dueño.');
+  }
+
+  const mascota = await Mascota.findOne({
+    'medalla.token_publico': token,
+    'medalla.estado_vinculacion': 'Activa',
+  }).lean();
+  if (!mascota) {
+    return noDisponible('Afiche no encontrado', 'Esta medalla no existe o fue desactivada por su dueño.');
+  }
+
+  const alerta =
+    mascota.estado_extraviado && mascota.id_alerta_activa
+      ? await AlertaExtravio.findOne({ _id: mascota.id_alerta_activa, estado: 'Activa' }).lean()
+      : null;
+  if (!alerta) {
+    return noDisponible(
+      'Afiche no disponible',
+      `${esc(mascota.nombre)} no está reportada como extraviada, así que el afiche ya no se muestra.`
+    );
+  }
+
+  // El QR lleva a la ficha de emergencia; "?c=qr" hace que el escaneo quede registrado como QR
+  const base = (process.env.PUBLIC_URL ?? `https://${req.get('host')}`).replace(/\/$/, '');
+  const urlFicha = `${base}/e/${token}?c=qr`;
+
+  const [tutor, raza, foto, qr] = await Promise.all([
+    Tutor.findById(mascota.id_tutor).select('telefono').lean(),
+    Raza.findById(mascota.id_raza).select('nombre').lean(),
+    fotoTemporal(mascota.foto_perfil_url),
+    qrSvg(urlFicha),
+  ]);
+
+  // El teléfono solo aparece si el tutor lo tiene visible en su privacidad (igual que en la ficha)
+  const verTelefono = mascota.visibilidad_publica?.telefono ?? true;
+  const telefono = verTelefono ? tutor?.telefono : null;
+  const criticas = mascota.condiciones_criticas ?? [];
+
+  const cuerpo = `
+    <h1 class="titulo">SE BUSCA</h1>
+    ${foto
+      ? `<img class="foto" src="${esc(foto)}" alt="Foto de ${esc(mascota.nombre)}">`
+      : `<div class="foto sinfoto">🐾</div>`}
+    <h2 class="nombre">${esc(mascota.nombre)}</h2>
+    <p class="sub">${esc(mascota.especie)}${raza ? ` · ${esc(raza.nombre)}` : ''} · ${esc(edad(mascota.fecha_nacimiento))}</p>
+    <p class="mensaje">${esc(alerta.mensaje)}</p>
+    ${alerta.ultima_ubicacion
+      ? `<p class="detalle">📍 Última vez visto/a: <strong>${esc(alerta.ultima_ubicacion)}</strong></p>`
+      : ''}
+    <p class="detalle">Perdido/a desde el ${fecha(alerta.fecha_inicio)}</p>
+    ${criticas.length
+      ? `<p class="critica">⚠️ Importante: ${criticas.map((c) => esc(c)).join(' · ')}</p>`
+      : ''}
+    ${telefono
+      ? `<p class="telefono">Si lo/la ves, llama a su familia:<strong>${esc(formatearTelefono(telefono))}</strong></p>`
+      : ''}
+    <div class="qr">${qr}
+      <p><strong>Escanea este código</strong> con la cámara del celular para ver su ficha de emergencia y avisar a su familia.</p>
+    </div>
+    <p class="pie">Afiche generado con PetPass</p>`;
+
+  res.send(paginaAfiche(mascota.nombre, cuerpo));
 });
