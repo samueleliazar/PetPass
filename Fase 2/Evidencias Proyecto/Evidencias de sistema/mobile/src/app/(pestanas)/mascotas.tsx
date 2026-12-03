@@ -176,7 +176,6 @@ export default function Mascotas() {
           onPress={() => router.push('/recordatorios')}
           punto={pendientes > 0}
         />
-        <BotonRedondo icono="account-outline" etiqueta="Mi perfil" onPress={() => router.push('/perfil')} />
       </View>
 
       {cargando ? (
@@ -186,7 +185,7 @@ export default function Mascotas() {
           data={mascotas}
           keyExtractor={(m) => m._id}
           // Espacio al final para que el botón flotante no tape la última mascota
-          contentContainerStyle={[estilos.lista, { paddingBottom: 110 + margenes.bottom }]}
+          contentContainerStyle={[estilos.lista, { paddingBottom: 100 }]}
           refreshing={refrescando}
           onRefresh={() => {
             setRefrescando(true);
@@ -236,7 +235,7 @@ export default function Mascotas() {
         <Pressable
           style={({ pressed }) => [
             estilos.botonFlotante,
-            { bottom: espacio.xl + margenes.bottom },
+            { bottom: espacio.xl },
             pressed && { opacity: 0.9 },
           ]}
           onPress={() => router.push('/nueva-mascota')}
