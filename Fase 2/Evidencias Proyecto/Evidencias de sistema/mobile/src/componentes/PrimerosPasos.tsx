@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colores, espacio, radio, tarjeta } from '../tema';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { color, espacio, fuente, radio } from '../tema';
 
 export type Paso = { texto: string; hecho: boolean; onPress: () => void };
 
@@ -12,21 +13,39 @@ export function PrimerosPasos({ nombre, pasos }: { nombre: string; pasos: Paso[]
 
   return (
     <View style={estilos.tarjeta}>
-      <Text style={estilos.titulo}>Completa la ficha de {nombre}</Text>
-      <Text style={estilos.apoyo}>
-        {hechos} de {pasos.length} pasos listos
-      </Text>
-      <View style={estilos.barra}>
+      <View style={estilos.cabecera}>
+        <Text style={estilos.titulo}>Completa la ficha de {nombre}</Text>
+        <Text style={estilos.contador}>
+          {hechos}/{pasos.length}
+        </Text>
+      </View>
+      <View
+        style={estilos.barra}
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={`${hechos} de ${pasos.length} pasos listos`}
+      >
         <View style={[estilos.relleno, { width: porcentaje }]} />
       </View>
 
-      {pasos.map((p) => (
-        <Pressable key={p.texto} style={estilos.paso} onPress={p.onPress} disabled={p.hecho}>
+      {pasos.map((p, i) => (
+        <Pressable
+          key={p.texto}
+          style={({ pressed }) => [
+            estilos.paso,
+            i < pasos.length - 1 && estilos.pasoBorde,
+            pressed && !p.hecho && { opacity: 0.7 },
+          ]}
+          onPress={p.onPress}
+          disabled={p.hecho}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: p.hecho, checked: p.hecho }}
+        >
           <View style={[estilos.check, p.hecho && estilos.checkHecho]}>
-            {p.hecho ? <Text style={estilos.marca}>✓</Text> : null}
+            {p.hecho ? <MaterialCommunityIcons name="check" size={16} color={color.blanco} /> : null}
           </View>
           <Text style={[estilos.pasoTexto, p.hecho && estilos.pasoHecho]}>{p.texto}</Text>
-          {!p.hecho ? <Text style={estilos.flecha}>›</Text> : null}
+          {!p.hecho ? <MaterialCommunityIcons name="chevron-right" size={22} color={color.iconoSuave} /> : null}
         </Pressable>
       ))}
     </View>
@@ -34,22 +53,39 @@ export function PrimerosPasos({ nombre, pasos }: { nombre: string; pasos: Paso[]
 }
 
 const estilos = StyleSheet.create({
-  tarjeta: { ...tarjeta, borderLeftWidth: 5, borderLeftColor: colores.primario },
-  titulo: { fontSize: 17, fontWeight: '700', color: colores.texto },
-  apoyo: { fontSize: 13, color: colores.textoSecundario, marginTop: 2 },
+  tarjeta: {
+    backgroundColor: color.tarjeta,
+    borderWidth: 1,
+    borderColor: color.borde,
+    borderRadius: radio.tarjeta,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: espacio.xs,
+  },
+  cabecera: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: espacio.s },
+  titulo: { flex: 1, fontFamily: fuente.titulo, fontSize: 16, color: color.texto },
+  contador: { fontFamily: fuente.titulo, fontSize: 14, color: color.marca },
   barra: {
-    height: 8, borderRadius: radio.total, backgroundColor: colores.primarioClaro,
-    marginTop: espacio.s, marginBottom: espacio.s, overflow: 'hidden',
+    height: 8,
+    borderRadius: radio.pildora,
+    backgroundColor: color.marcaSuave,
+    marginTop: espacio.s,
+    marginBottom: espacio.xs,
+    overflow: 'hidden',
   },
-  relleno: { height: 8, backgroundColor: colores.primario },
-  paso: { flexDirection: 'row', alignItems: 'center', paddingVertical: espacio.s },
+  relleno: { height: 8, borderRadius: radio.pildora, backgroundColor: color.marca },
+  paso: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: 48 },
+  pasoBorde: { borderBottomWidth: 1, borderBottomColor: color.separador },
   check: {
-    width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colores.primario,
-    alignItems: 'center', justifyContent: 'center', marginRight: espacio.m,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: color.marca,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  checkHecho: { backgroundColor: colores.primario },
-  marca: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  pasoTexto: { flex: 1, fontSize: 15, color: colores.texto },
-  pasoHecho: { color: colores.textoTenue, textDecorationLine: 'line-through' },
-  flecha: { fontSize: 22, color: colores.textoTenue },
+  checkHecho: { backgroundColor: color.marca },
+  pasoTexto: { flex: 1, fontFamily: fuente.seminegrita, fontSize: 15, color: color.texto },
+  pasoHecho: { color: color.iconoSuave, textDecorationLine: 'line-through' },
 });
