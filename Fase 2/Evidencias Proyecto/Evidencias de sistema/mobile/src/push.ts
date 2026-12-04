@@ -33,7 +33,7 @@ export async function registrarPush() {
   try {
     // Canal de Android: define cómo suena y se muestra el aviso
     await Notifications.setNotificationChannelAsync('default', {
-      name: 'Avisos de PetPass',
+      name: 'Avisos de PetScope',
       importance: Notifications.AndroidImportance.HIGH,
     });
 

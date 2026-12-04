@@ -1,10 +1,10 @@
-# PetPass 🐾
+# PetScope 🐾
 
 **Libreta clínica digital para mascotas, con medalla de emergencia NFC/QR.**
 
 Proyecto APT · Duoc UC · Matías Araneda, Daniel Cuevas y Samuel Reyes.
 
-PetPass centraliza el historial médico de perros y gatos y permite que cualquier persona que encuentre una mascota vea sus datos críticos y avise al tutor con solo acercar el teléfono a la medalla del collar (NFC) o escanear su código QR, sin instalar nada.
+PetScope centraliza el historial médico de perros y gatos y permite que cualquier persona que encuentre una mascota vea sus datos críticos y avise al tutor con solo acercar el teléfono a la medalla del collar (NFC) o escanear su código QR, sin instalar nada.
 
 ## Funcionalidades
 

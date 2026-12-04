@@ -1,4 +1,4 @@
-// Sistema de diseño "Pasaporte" de PetPass (ver guia-diseno-pasaporte.md en el proyecto).
+// Sistema de diseño "Pasaporte" de PetScope (ver guia-diseno-pasaporte.md en el proyecto).
 // Si un valor cambia aquí, cambia en toda la app.
 //
 // Las pantallas nuevas usan: color, radio, espacio, fuente, tamano, sombraFlotante.

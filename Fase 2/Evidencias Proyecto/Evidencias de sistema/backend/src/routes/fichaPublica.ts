@@ -58,7 +58,7 @@ function pagina(titulo: string, cuerpo: string, banda = ''): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>${esc(titulo)} · PetPass</title>
+<title>${esc(titulo)} · PetScope</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -116,7 +116,7 @@ function pagina(titulo: string, cuerpo: string, banda = ''): string {
 </head>
 <body>${banda}<main>${cuerpo}
 <footer class="pie"><span class="logo">${ICONO.huella(16, '#fff')}</span>
-<span><b>PetPass</b> · Solo se muestran los datos que su familia eligió compartir.</span></footer>
+<span><b>PetScope</b> · Solo se muestran los datos que su familia eligió compartir.</span></footer>
 </main></body>
 </html>`;
 }
@@ -135,7 +135,7 @@ function paginaAfiche(nombre: string, cuerpo: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>SE BUSCA: ${esc(nombre)} · PetPass</title>
+<title>SE BUSCA: ${esc(nombre)} · PetScope</title>
 <style>
   * { box-sizing: border-box; }
   @page { size: A4 portrait; margin: 10mm; }
@@ -485,7 +485,7 @@ fichaPublicaRouter.get('/e/:token/afiche', async (req, res) => {
     <div class="qr">${qr}
       <p><strong>Escanea este código</strong> con la cámara del celular para ver su ficha de emergencia y avisar a su familia.</p>
     </div>
-    <p class="pie">Afiche generado con PetPass</p>`;
+    <p class="pie">Afiche generado con PetScope</p>`;
 
   res.send(paginaAfiche(mascota.nombre, cuerpo));
 });

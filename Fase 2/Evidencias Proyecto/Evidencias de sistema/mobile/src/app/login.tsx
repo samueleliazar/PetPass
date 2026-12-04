@@ -68,13 +68,13 @@ export default function Login() {
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" bounces={false}>
         {/* Portada verde: medalla, nombre y lema */}
         <View style={[estilos.portada, { paddingTop: insets.top + 48 }]}>
-          <View style={estilos.medalla} accessible accessibilityLabel="Logo de PetPass">
+          <View style={estilos.medalla} accessible accessibilityLabel="Logo de PetScope">
             <MaterialCommunityIcons name="paw" size={54} color={color.marca} />
             <View style={estilos.cruz}>
               <MaterialCommunityIcons name="plus" size={16} color={color.blanco} />
             </View>
           </View>
-          <Text style={estilos.titulo}>PetPass</Text>
+          <Text style={estilos.titulo}>PetScope</Text>
           <Text style={estilos.lema}>La libreta clínica de tu mascota, con medalla de emergencia.</Text>
         </View>
 
@@ -118,7 +118,7 @@ export default function Login() {
           hitSlop={6}
         >
           <Text style={estilos.textoPie}>
-            ¿Primera vez en PetPass? <Text style={estilos.enlaceFuerte}>Crear cuenta</Text>
+            ¿Primera vez en PetScope? <Text style={estilos.enlaceFuerte}>Crear cuenta</Text>
           </Text>
         </Pressable>
       </ScrollView>

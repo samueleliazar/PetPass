@@ -13,7 +13,7 @@ paginaRestablecerRouter.get('/restablecer', (_req, res) => {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Nueva contraseña · PetPass</title>
+<title>Nueva contraseña · PetScope</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, system-ui, Roboto, sans-serif; background: #f5f5f5; color: #222; }
@@ -34,7 +34,7 @@ paginaRestablecerRouter.get('/restablecer', (_req, res) => {
 <body><main>
   <div class="tarjeta" id="formulario">
     <h1>🐾 Nueva contraseña</h1>
-    <p>Escribe tu nueva contraseña de PetPass (mínimo 8 caracteres).</p>
+    <p>Escribe tu nueva contraseña de PetScope (mínimo 8 caracteres).</p>
     <form id="form">
       <label for="p1">Nueva contraseña</label>
       <input id="p1" type="password" autocomplete="new-password" minlength="8" required>
@@ -46,7 +46,7 @@ paginaRestablecerRouter.get('/restablecer', (_req, res) => {
   </div>
   <div class="tarjeta ok oculto" id="listo">
     <h1>✅ ¡Listo!</h1>
-    <p>Tu contraseña fue actualizada. Vuelve a la app de PetPass e inicia sesión.</p>
+    <p>Tu contraseña fue actualizada. Vuelve a la app de PetScope e inicia sesión.</p>
   </div>
 </main>
 <script>

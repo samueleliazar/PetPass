@@ -11,7 +11,7 @@ try {
 }
 let iniciado = false;
 
-// ¿Este teléfono puede usar NFC con PetPass? (solo Android, y solo en el development build)
+// ¿Este teléfono puede usar NFC con PetScope? (solo Android, y solo en el development build)
 export async function nfcDisponible(): Promise<boolean> {
   if (Platform.OS !== 'android' || !modulo) return false;
   try {

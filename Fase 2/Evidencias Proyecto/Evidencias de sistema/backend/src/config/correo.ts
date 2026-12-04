@@ -31,7 +31,7 @@ export async function enviarCorreo(para: string, asunto: string, html: string): 
   const t = await obtenerTransporter();
   const info = await t.sendMail({
         // Con Gmail el remitente debe ser la misma cuenta; con Ethereal se usa una dirección de ejemplo
-    from: `"PetPass" <${process.env.SMTP_USER ?? 'no-reply@petpass.app'}>`,
+    from: `"PetScope" <${process.env.SMTP_USER ?? 'no-reply@petpass.app'}>`,
     to: para,
     subject: asunto,
     html,

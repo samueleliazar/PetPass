@@ -201,7 +201,7 @@ export default function Mascotas() {
           }
           ListEmptyComponent={
             sinMascotas ? (
-              // Primera vez: se explica qué hacer y para qué sirve PetPass
+              // Primera vez: se explica qué hacer y para qué sirve PetScope
               <View style={estilos.vacioCaja}>
                 <View style={estilos.vacioIcono}>
                   <MaterialCommunityIcons name="paw" size={48} color={color.marca} />

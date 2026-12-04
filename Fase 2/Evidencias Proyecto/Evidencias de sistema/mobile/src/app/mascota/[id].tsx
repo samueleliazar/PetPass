@@ -450,7 +450,7 @@ export default function FichaMascota() {
     <View style={estilos.contenedor}>
       <Stack.Screen
         options={{
-          title: 'PetPass',
+          title: 'PetScope',
           headerTitleAlign: 'center',
           headerTitleStyle: { fontFamily: fuente.titulo, fontSize: 17, color: color.marca },
           headerRight: () => (

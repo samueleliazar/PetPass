@@ -17,7 +17,7 @@ export function generarUuidPlaca() {
   return `PP-${base}-${firmar(base)}`;
 }
 
-// HU18: verifica que el código sea una placa auténtica de PetPass
+// HU18: verifica que el código sea una placa auténtica de PetScope
 export function esPlacaValida(uuid: string) {
   const partes = /^PP-([0-9A-F]{12})-([0-9A-F]{12})$/.exec(uuid);
   if (!partes) return false;

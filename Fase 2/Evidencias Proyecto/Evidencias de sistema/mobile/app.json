@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "PetPass",
+    "name": "PetScope",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -42,8 +42,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "PetPass usa la cámara para fotografiar los carnets de tu mascota.",
-          "photosPermission": "PetPass accede a tus fotos para que elijas la imagen de un carnet."
+          "cameraPermission": "PetScope usa la cámara para fotografiar los carnets de tu mascota.",
+          "photosPermission": "PetScope accede a tus fotos para que elijas la imagen de un carnet."
         }
       ],
       "expo-secure-store",

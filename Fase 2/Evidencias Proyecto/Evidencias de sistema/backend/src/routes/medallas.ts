@@ -27,9 +27,9 @@ medallasRouter.post('/medalla', async (req, res) => {
   const { uuid_placa, uid_nfc } = req.body ?? {};
   const codigo = typeof uuid_placa === 'string' ? uuid_placa.trim().toUpperCase() : '';
 
-  // HU18: se verifica que el ID de la placa sea válido de PetPass
+  // HU18: se verifica que el ID de la placa sea válido de PetScope
   if (!esPlacaValida(codigo)) {
-    res.status(400).json({ error: 'Esta placa no es una medalla válida de PetPass' });
+    res.status(400).json({ error: 'Esta placa no es una medalla válida de PetScope' });
     return;
   }
   if (uid_nfc !== undefined && (typeof uid_nfc !== 'string' || uid_nfc.trim() === '')) {

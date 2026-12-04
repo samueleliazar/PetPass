@@ -172,7 +172,7 @@ authRouter.post('/recuperar', async (req, res) => {
   try {
     await enviarCorreo(
       tutor.email,
-      'Recupera tu contraseña de PetPass',
+      'Recupera tu contraseña de PetScope',
       `<p>Hola ${tutor.nombre_completo}:</p>
        <p>Para crear una nueva contraseña, abre este enlace (vence en 30 minutos):</p>
        <p><a href="${enlace}">${enlace}</a></p>
