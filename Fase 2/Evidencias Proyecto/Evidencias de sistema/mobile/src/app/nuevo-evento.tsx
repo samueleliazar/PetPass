@@ -1,20 +1,13 @@
-import { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TextInputProps,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  ScrollView,
-  Alert,
-} from 'react-native';
+import { useState, type ComponentProps } from 'react';
+import { View, Text, Pressable, StyleSheet, KeyboardAvoidingView, ScrollView, Alert } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { api, borrarToken, ErrorApi } from '../api';
-import { colores, espacio, radio } from '../tema';
+import { color, espacio, fuente, radio } from '../tema';
 import { CampoFecha, aFecha, aTexto } from '../componentes/CampoFecha';
+import { Campo } from '../componentes/Campo';
+import { Boton } from '../componentes/Boton';
 import {
   validarNombre,
   validarFechaPasada,
@@ -26,36 +19,24 @@ import {
 const TIPOS = ['Vacuna', 'Tratamiento', 'Receta', 'Control', 'Peso'] as const;
 type Tipo = (typeof TIPOS)[number];
 type CampoError = 'nombre' | 'fecha' | 'peso' | 'proxima';
+type NombreIcono = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
-const EJEMPLO_NOMBRE: Record<Tipo, string> = {
-  Vacuna: 'Ej: Antirrábica',
-  Tratamiento: 'Ej: Antiparasitario',
-  Receta: 'Ej: Amoxicilina',
-  Control: 'Ej: Control anual',
-  Peso: '',
+// Lo que ve el tutor en cada tipo (el valor que se envía al backend no cambia)
+const INFO_TIPO: Record<Tipo, { texto: string; icono: NombreIcono; nombre: string; ejemplo: string; fecha: string }> = {
+  Vacuna: { texto: 'Vacuna', icono: 'needle', nombre: 'Vacuna', ejemplo: 'Ej: Antirrábica', fecha: 'Aplicada el' },
+  Tratamiento: { texto: 'Remedio', icono: 'pill', nombre: 'Remedio o tratamiento', ejemplo: 'Ej: Antiparasitario', fecha: 'Inicio' },
+  Receta: { texto: 'Receta', icono: 'clipboard-text-outline', nombre: 'Medicamento recetado', ejemplo: 'Ej: Amoxicilina', fecha: 'Recetada el' },
+  Control: { texto: 'Control', icono: 'stethoscope', nombre: 'Motivo del control', ejemplo: 'Ej: Control anual', fecha: 'Atendido el' },
+  Peso: { texto: 'Peso', icono: 'scale-bathroom', nombre: '', ejemplo: '', fecha: 'Fecha del pesaje' },
 };
 
 // Límites del calendario de la fecha del registro: hoy y hace 30 años
 const HOY = new Date();
 const HACE_30 = new Date(HOY.getFullYear() - 30, HOY.getMonth(), HOY.getDate());
 
-// Una etiqueta + un campo de texto + su mensaje de error, para no repetir lo mismo en cada campo
-function Campo({ etiqueta, error, ...props }: { etiqueta: string; error?: string } & TextInputProps) {
-  return (
-    <>
-      <Text style={estilos.etiqueta}>{etiqueta}</Text>
-      <TextInput
-        style={[estilos.input, !!error && estilos.inputError, props.multiline && { minHeight: 90 }]}
-        placeholderTextColor={colores.textoTenue}
-        {...props}
-      />
-      {error ? <Text style={estilos.errorCampo}>{error}</Text> : null}
-    </>
-  );
-}
-
 export default function NuevoEvento() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const insets = useSafeAreaInsets();
 
   const [tipo, setTipo] = useState<Tipo>('Vacuna');
   const [nombre, setNombre] = useState('');
@@ -72,6 +53,7 @@ export default function NuevoEvento() {
 
   const esPeso = tipo === 'Peso';
   const llevaDosis = tipo === 'Vacuna' || tipo === 'Tratamiento' || tipo === 'Receta';
+  const info = INFO_TIPO[tipo];
 
   // La próxima fecha solo puede ser desde el día siguiente al del registro
   const base = aFecha(fecha) ?? HOY;
@@ -142,155 +124,251 @@ export default function NuevoEvento() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colores.superficie }} behavior="padding">
-      <Stack.Screen options={{ title: 'Nuevo registro' }} />
+    <KeyboardAvoidingView style={estilos.pantalla} behavior="padding">
+      <Stack.Screen options={{ title: 'Registrar' }} />
 
       <ScrollView contentContainerStyle={estilos.contenedor} keyboardShouldPersistTaps="handled">
-        <Text style={estilos.etiqueta}>Tipo de registro</Text>
-        <View style={estilos.grupoChips}>
-          {TIPOS.map((t) => (
-            <Pressable
-              key={t}
-              onPress={() => {
-                setTipo(t);
-                setError('');
-                setErrores({});
-              }}
-              style={[estilos.chip, tipo === t && estilos.chipActivo]}
-            >
-              <Text style={[estilos.chipTexto, tipo === t && estilos.chipTextoActivo]}>{t}</Text>
-            </Pressable>
-          ))}
+        {/* Tipo de registro */}
+        <View style={estilos.tipos} accessibilityRole="radiogroup" accessibilityLabel="Tipo de registro">
+          {TIPOS.map((t) => {
+            const activo = tipo === t;
+            return (
+              <Pressable
+                key={t}
+                onPress={() => {
+                  setTipo(t);
+                  setError('');
+                  setErrores({});
+                }}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: activo }}
+                style={({ pressed }) => [estilos.tipo, activo && estilos.tipoActivo, pressed && { opacity: 0.8 }]}
+              >
+                <MaterialCommunityIcons
+                  name={INFO_TIPO[t].icono}
+                  size={24}
+                  color={activo ? color.blanco : color.marca}
+                />
+                <Text style={[estilos.tipoTexto, activo && estilos.tipoTextoActivo]} numberOfLines={1}>
+                  {INFO_TIPO[t].texto}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
+        {/* Atajo al OCR */}
         {!esPeso && (
-          <Campo
-            etiqueta="Nombre"
-            placeholder={EJEMPLO_NOMBRE[tipo]}
-            value={nombre}
-            onChangeText={(t) => {
-              setNombre(t);
-              limpiar('nombre');
-            }}
-            maxLength={60}
-            error={errores.nombre}
-          />
+          <Pressable
+            style={({ pressed }) => [estilos.ocr, pressed && { opacity: 0.85 }]}
+            onPress={() => router.push({ pathname: '/escanear', params: { id } })}
+            accessibilityRole="button"
+          >
+            <View style={estilos.ocrIcono}>
+              <MaterialCommunityIcons name="camera-outline" size={26} color={color.blanco} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={estilos.ocrTitulo}>Escanear el carnet</Text>
+              <Text style={estilos.ocrTexto}>Toma una foto y completamos los datos por ti</Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={24} color={color.marca} />
+          </Pressable>
         )}
 
-        <CampoFecha
-          etiqueta={esPeso ? 'Fecha del pesaje' : 'Fecha de aplicación o atención'}
-          valor={fecha}
-          onCambiar={(v) => {
-            setFecha(v);
-            limpiar('fecha');
-            limpiar('proxima');
-          }}
-          minimo={HACE_30}
-          maximo={HOY}
-          error={errores.fecha}
-        />
-
-        {esPeso ? (
-          <Campo
-            etiqueta="Peso en kg"
-            placeholder="Ej: 8,5"
-            value={peso}
-            onChangeText={(t) => {
-              setPeso(t);
-              limpiar('peso');
-            }}
-            keyboardType="decimal-pad"
-            maxLength={6}
-            error={errores.peso}
-          />
-        ) : (
-          <>
-            {llevaDosis && (
-              <Campo
-                etiqueta="Dosis (opcional)"
-                placeholder="Ej: 1 ml"
-                value={dosis}
-                onChangeText={setDosis}
-                maxLength={40}
-              />
-            )}
+        <View style={estilos.formulario}>
+          {!esPeso && (
             <Campo
-              etiqueta="Veterinario (opcional)"
-              placeholder="Ej: Dra. Pérez"
-              value={vetNombre}
-              onChangeText={setVetNombre}
-              maxLength={60}
-            />
-            <Campo
-              etiqueta="Clínica (opcional)"
-              placeholder="Ej: Clínica Vet Sur"
-              value={vetClinica}
-              onChangeText={setVetClinica}
-              maxLength={60}
-            />
-            <Campo
-              etiqueta="Descripción (opcional)"
-              placeholder="Indicaciones, observaciones..."
-              value={descripcion}
-              onChangeText={setDescripcion}
-              multiline
-              maxLength={300}
-            />
-            <CampoFecha
-              etiqueta={tipo === 'Control' ? 'Próximo control' : 'Próxima dosis'}
-              valor={proxima}
-              onCambiar={(v) => {
-                setProxima(v);
-                limpiar('proxima');
+              etiqueta={info.nombre}
+              placeholder={info.ejemplo}
+              value={nombre}
+              onChangeText={(t) => {
+                setNombre(t);
+                limpiar('nombre');
               }}
-              minimo={minimoProxima}
-              error={errores.proxima}
-              opcional
-              textoVacio="Sin próxima fecha"
+              maxLength={60}
+              error={errores.nombre}
             />
-            {conRecordatorio && (
-              <Text style={estilos.aviso}>🔔 Te enviaremos un recordatorio 48 horas antes.</Text>
+          )}
+
+          {/* Fechas: en 2 columnas cuando hay próxima fecha */}
+          <View style={estilos.fila}>
+            <View style={estilos.columna}>
+              <CampoFecha
+                etiqueta={info.fecha}
+                valor={fecha}
+                onCambiar={(v) => {
+                  setFecha(v);
+                  limpiar('fecha');
+                  limpiar('proxima');
+                }}
+                minimo={HACE_30}
+                maximo={HOY}
+                error={errores.fecha}
+              />
+            </View>
+            {!esPeso && (
+              <View style={estilos.columna}>
+                <CampoFecha
+                  etiqueta={tipo === 'Control' ? 'Próximo control' : 'Próxima dosis'}
+                  valor={proxima}
+                  onCambiar={(v) => {
+                    setProxima(v);
+                    limpiar('proxima');
+                  }}
+                  minimo={minimoProxima}
+                  error={errores.proxima}
+                  opcional
+                  textoVacio="Sin fecha"
+                />
+              </View>
             )}
-          </>
-        )}
+          </View>
 
-        {error ? <Text style={estilos.error}>{error}</Text> : null}
+          {conRecordatorio && (
+            <View style={estilos.aviso}>
+              <MaterialCommunityIcons name="bell-ring-outline" size={22} color={color.marca} />
+              <Text style={estilos.avisoTexto}>Te avisaremos 48 horas antes de la próxima fecha.</Text>
+            </View>
+          )}
 
-        <Pressable
-          style={[estilos.boton, guardando && estilos.botonDesactivado]}
-          onPress={guardar}
-          disabled={guardando}
-        >
-          {guardando ? <ActivityIndicator color="#fff" /> : <Text style={estilos.textoBoton}>Guardar registro</Text>}
-        </Pressable>
+          {esPeso ? (
+            <Campo
+              etiqueta="Peso en kg"
+              placeholder="Ej: 8,5"
+              value={peso}
+              onChangeText={(t) => {
+                setPeso(t);
+                limpiar('peso');
+              }}
+              keyboardType="decimal-pad"
+              maxLength={6}
+              error={errores.peso}
+            />
+          ) : (
+            <>
+              {llevaDosis && (
+                <Campo
+                  etiqueta="Dosis (opcional)"
+                  placeholder="Ej: 1 ml"
+                  value={dosis}
+                  onChangeText={setDosis}
+                  maxLength={40}
+                />
+              )}
+              <Campo
+                etiqueta="Veterinario (opcional)"
+                placeholder="Ej: Dra. Pérez"
+                value={vetNombre}
+                onChangeText={setVetNombre}
+                maxLength={60}
+              />
+              <Campo
+                etiqueta="Clínica o veterinaria (opcional)"
+                placeholder="Ej: Clínica Vet Sur"
+                value={vetClinica}
+                onChangeText={setVetClinica}
+                maxLength={60}
+              />
+              <Campo
+                etiqueta="Descripción (opcional)"
+                placeholder="Indicaciones, observaciones..."
+                value={descripcion}
+                onChangeText={setDescripcion}
+                multiline
+                maxLength={300}
+              />
+            </>
+          )}
+        </View>
       </ScrollView>
+
+      {/* Botón fijo abajo */}
+      <View style={[estilos.pie, { paddingBottom: insets.bottom + espacio.m }]}>
+        {error ? <Text style={estilos.error}>{error}</Text> : null}
+        <Boton
+          texto={`Guardar ${info.texto.toLowerCase()}`}
+          icono="check"
+          onPress={guardar}
+          cargando={guardando}
+        />
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
 const estilos = StyleSheet.create({
-  contenedor: { padding: espacio.xl, paddingBottom: 48 },
-  etiqueta: { fontSize: 15, fontWeight: '600', color: colores.texto, marginBottom: espacio.s },
-  input: {
-    borderWidth: 1, borderColor: colores.borde, borderRadius: radio.m, padding: 14,
-    fontSize: 16, marginBottom: espacio.l, color: colores.texto, textAlignVertical: 'top',
+  pantalla: { flex: 1, backgroundColor: color.fondo },
+  contenedor: { paddingHorizontal: espacio.xl, paddingTop: espacio.s, paddingBottom: espacio.xl },
+
+  tipos: { flexDirection: 'row', gap: 6 },
+  tipo: {
+    flex: 1,
+    minHeight: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 2,
+    backgroundColor: color.tarjeta,
+    borderWidth: 1,
+    borderColor: color.borde,
+    borderRadius: radio.medio,
   },
-  inputError: { borderColor: colores.peligro, marginBottom: 6 },
-  errorCampo: { color: colores.peligro, fontSize: 13, marginTop: -2, marginBottom: espacio.l },
-  grupoChips: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: espacio.s },
-  chip: {
-    borderWidth: 1, borderColor: colores.primario, borderRadius: radio.total,
-    paddingHorizontal: 14, paddingVertical: 7, marginRight: espacio.s, marginBottom: espacio.s,
+  tipoActivo: { backgroundColor: color.marca, borderColor: color.marca },
+  tipoTexto: { fontFamily: fuente.negrita, fontSize: 12, color: color.textoMedio },
+  tipoTextoActivo: { fontFamily: fuente.titulo, color: color.blanco },
+
+  ocr: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginTop: 14,
+    padding: 14,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: color.marca,
+    backgroundColor: '#F1F8F1',
+    borderRadius: radio.tarjeta,
   },
-  chipActivo: { backgroundColor: colores.primario },
-  chipTexto: { color: colores.primario },
-  chipTextoActivo: { color: '#fff' },
+  ocrIcono: {
+    width: 50,
+    height: 50,
+    borderRadius: radio.medio,
+    backgroundColor: color.marca,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ocrTitulo: { fontFamily: fuente.titulo, fontSize: 16, color: color.texto },
+  ocrTexto: { fontFamily: fuente.texto, fontSize: 13, lineHeight: 18, color: color.textoMedio },
+
+  formulario: { marginTop: espacio.l },
+  fila: { flexDirection: 'row', gap: 10, alignItems: 'flex-end' },
+  columna: { flex: 1 },
+
   aviso: {
-    backgroundColor: colores.primarioClaro, color: colores.primarioOscuro, borderRadius: radio.m,
-    padding: espacio.m, marginTop: -espacio.s, marginBottom: espacio.l, fontSize: 14, overflow: 'hidden',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacio.m,
+    backgroundColor: color.tarjeta,
+    borderWidth: 1,
+    borderColor: color.borde,
+    borderRadius: radio.medio,
+    paddingVertical: espacio.m,
+    paddingHorizontal: 14,
+    marginBottom: espacio.l,
   },
-  error: { color: colores.peligro, marginBottom: espacio.m, textAlign: 'center', fontWeight: '600' },
-  boton: { backgroundColor: colores.primario, padding: 16, borderRadius: radio.m, alignItems: 'center' },
-  botonDesactivado: { opacity: 0.6 },
-  textoBoton: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  avisoTexto: { flex: 1, fontFamily: fuente.negrita, fontSize: 14, color: color.texto },
+
+  pie: {
+    paddingHorizontal: espacio.xl,
+    paddingTop: espacio.m,
+    backgroundColor: color.fondo,
+    borderTopWidth: 1,
+    borderTopColor: color.separador,
+  },
+  error: {
+    fontFamily: fuente.seminegrita,
+    color: color.error,
+    textAlign: 'center',
+    marginBottom: espacio.s,
+  },
 });
