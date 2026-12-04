@@ -1,15 +1,12 @@
 import { useCallback, useState } from 'react';
-import {
-  View,
-  Text,
-  SectionList,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
+import { View, Text, SectionList, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { Stack, router, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { api, borrarToken, ErrorApi } from '../../api';
+import { color, espacio, fuente, radio, sombraFlotante, texto as tipografia } from '../../tema';
+import { PestanasSegmentadas } from '../../componentes/PestanasSegmentadas';
+import { ChipEstado } from '../../componentes/ChipEstado';
 
 type Estado = 'Pendiente' | 'Enviado' | 'Realizado' | 'Pospuesto' | 'Cancelado';
 
@@ -34,27 +31,15 @@ type RespuestaRealizado = {
   } | null;
 };
 
+type Vista = 'proximos' | 'completados';
+
 const ABIERTOS: Estado[] = ['Pendiente', 'Pospuesto', 'Enviado'];
-
-const COLOR_ESTADO: Record<Estado, string> = {
-  Pendiente: '#1565c0',
-  Pospuesto: '#ef6c00',
-  Enviado: '#6a1b9a',
-  Realizado: '#2e7d32',
-  Cancelado: '#757575',
-};
-
-// Solo la fecha (para dosis guardadas a medianoche UTC): "2027-01-15T00:00:00.000Z" → "15-01-2027"
-function soloFecha(iso: string) {
-  return iso.slice(0, 10).split('-').reverse().join('-');
-}
-
-// Fecha y hora en la zona horaria del teléfono: "15-01-2027 09:00"
-function fechaHora(iso: string) {
-  const d = new Date(iso);
-  const dos = (n: number) => String(n).padStart(2, '0');
-  return `${dos(d.getDate())}-${dos(d.getMonth() + 1)}-${d.getFullYear()} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
-}
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MESES_LARGOS = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+const DIA = 24 * 60 * 60 * 1000;
 
 // Hoy en formato AAAA-MM-DD, hora local
 function hoy() {
@@ -62,10 +47,42 @@ function hoy() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// "Hoy 09:00", "Mañana 09:00" o "15 dic 09:00" (hora del teléfono)
+function cuando(iso: string) {
+  const d = new Date(iso);
+  const hora = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const ahora = new Date();
+  const manana = new Date(Date.now() + DIA);
+  if (d.toDateString() === ahora.toDateString()) return `hoy ${hora}`;
+  if (d.toDateString() === manana.toDateString()) return `mañana ${hora}`;
+  return `${d.getDate()} ${MESES[d.getMonth()]} ${hora}`;
+}
+
+// Título del grupo de un mes: "diciembre" (este año) o "enero 2027"
+function tituloMes(iso: string, siempreConAnio = false) {
+  const d = new Date(iso);
+  const conAnio = siempreConAnio || d.getFullYear() !== new Date().getFullYear();
+  return `${MESES_LARGOS[d.getMonth()]}${conAnio ? ` ${d.getFullYear()}` : ''}`;
+}
+
+// Agrupa una lista ya ordenada en secciones consecutivas con el mismo título
+function agrupar(lista: Recordatorio[], titulo: (r: Recordatorio) => string) {
+  const grupos: { titulo: string; data: Recordatorio[] }[] = [];
+  for (const r of lista) {
+    const t = titulo(r);
+    const ultimo = grupos[grupos.length - 1];
+    if (ultimo && ultimo.titulo === t) ultimo.data.push(r);
+    else grupos.push({ titulo: t, data: [r] });
+  }
+  return grupos;
+}
+
 export default function Recordatorios() {
   const [recordatorios, setRecordatorios] = useState<Recordatorio[]>([]);
+  const [vista, setVista] = useState<Vista>('proximos');
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
+  const insets = useSafeAreaInsets();
 
   async function manejarError(e: unknown) {
     if (e instanceof ErrorApi && e.status === 401) {
@@ -139,7 +156,7 @@ export default function Recordatorios() {
   function posponer(r: Recordatorio) {
     const enDias = async (dias: number) => {
       try {
-        const nueva = new Date(Date.now() + dias * 24 * 60 * 60 * 1000);
+        const nueva = new Date(Date.now() + dias * DIA);
         await api(`/recordatorios/${r._id}/posponer`, {
           metodo: 'PATCH',
           cuerpo: { nueva_fecha: nueva.toISOString() },
@@ -176,122 +193,275 @@ export default function Recordatorios() {
     ]);
   }
 
-  // ---------- Separar en Próximos e Historial ----------
+  // Al tocar la tarjeta de un recordatorio abierto: las demás acciones
+  function opciones(r: Recordatorio) {
+    Alert.alert(r.titulo, r.mensaje || undefined, [
+      { text: 'Posponer', onPress: () => posponer(r) },
+      { text: 'Cancelar recordatorio', style: 'destructive', onPress: () => cancelar(r) },
+      { text: 'Volver', style: 'cancel' },
+    ]);
+  }
 
-  const proximos = recordatorios.filter((r) => ABIERTOS.includes(r.estado));
-  const historial = recordatorios
+  // ---------- Separar en Próximos y Completados ----------
+
+  const ahora = Date.now();
+  const proximos = recordatorios
+    .filter((r) => ABIERTOS.includes(r.estado))
+    .sort((a, b) => a.fecha_programada.localeCompare(b.fecha_programada));
+  const completados = recordatorios
     .filter((r) => !ABIERTOS.includes(r.estado))
     .sort((a, b) => b.fecha_programada.localeCompare(a.fecha_programada));
 
-  const secciones = [
-    ...(proximos.length ? [{ titulo: 'Próximos', data: proximos }] : []),
-    ...(historial.length ? [{ titulo: 'Historial', data: historial }] : []),
-  ];
+  // El más urgente: el primero de la lista, si es dentro de las próximas 48 horas (o ya pasó)
+  const urgenteId =
+    proximos[0] && new Date(proximos[0].fecha_programada).getTime() <= ahora + 2 * DIA ? proximos[0]._id : null;
+
+  const secciones =
+    vista === 'proximos'
+      ? agrupar(proximos, (r) =>
+          new Date(r.fecha_programada).getTime() <= ahora + 7 * DIA ? 'esta semana' : tituloMes(r.fecha_programada)
+        )
+      : agrupar(completados, (r) => tituloMes(r.fecha_programada, true));
+
+  const subtitulo =
+    proximos.length === 0
+      ? 'Todo al día'
+      : `${proximos.length} ${proximos.length === 1 ? 'pendiente' : 'pendientes'}`;
 
   return (
-    <View style={estilos.contenedor}>
-      <Stack.Screen
-        options={{
-          title: 'Recordatorios',
-          headerRight: () => (
-            <Pressable onPress={() => router.push('/nuevo-recordatorio')} hitSlop={10}>
-              <Text style={estilos.botonCabecera}>＋ Nuevo</Text>
-            </Pressable>
-          ),
-        }}
-      />
+    <View style={estilos.pantalla}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {/* Encabezado propio */}
+      <View style={[estilos.encabezado, { paddingTop: insets.top + espacio.m }]}>
+        <Text style={estilos.titulo}>Recordatorios</Text>
+        <Text style={estilos.subtitulo}>{subtitulo}</Text>
+        <View style={{ marginTop: espacio.m }}>
+          <PestanasSegmentadas
+            opciones={[
+              { valor: 'proximos', texto: 'Próximos' },
+              { valor: 'completados', texto: 'Completados' },
+            ]}
+            activa={vista}
+            onCambiar={setVista}
+          />
+        </View>
+      </View>
 
       {cargando ? (
-        <ActivityIndicator size="large" color="#2e7d32" style={{ marginTop: 40 }} />
+        <ActivityIndicator size="large" color={color.marca} style={{ marginTop: 40 }} />
       ) : (
         <SectionList
           sections={secciones}
           keyExtractor={(r) => r._id}
-          contentContainerStyle={{ padding: 16 }}
+          contentContainerStyle={estilos.lista}
           stickySectionHeadersEnabled={false}
           ListHeaderComponent={error ? <Text style={estilos.error}>{error}</Text> : undefined}
           ListEmptyComponent={
-            <Text style={estilos.vacio}>
-              No tienes recordatorios. Se crean solos al registrar una vacuna o un medicamento con
-              próxima dosis, o puedes crear uno con "＋ Nuevo".
-            </Text>
+            <View style={estilos.vacio}>
+              <View style={estilos.vacioIcono}>
+                <MaterialCommunityIcons name="bell-outline" size={40} color={color.marca} />
+              </View>
+              <Text style={estilos.vacioTitulo}>
+                {vista === 'proximos' ? 'No tienes recordatorios pendientes' : 'Aún no completas recordatorios'}
+              </Text>
+              {vista === 'proximos' ? (
+                <Text style={estilos.vacioTexto}>
+                  Se crean solos al registrar una vacuna o un remedio con próxima dosis, o puedes crear uno con
+                  «Nuevo».
+                </Text>
+              ) : null}
+            </View>
           }
           renderSectionHeader={({ section }) => (
-            <Text style={estilos.seccion}>{section.titulo}</Text>
+            <Text style={[tipografia.seccion, estilos.seccion]}>{section.titulo}</Text>
           )}
           renderItem={({ item }) => {
             const abierto = ABIERTOS.includes(item.estado);
+            const urgente = item._id === urgenteId;
+            const atrasado = abierto && new Date(item.fecha_programada).getTime() < ahora;
+            const fecha = new Date(item.fecha_programada);
+            const detalle = [item.id_mascota?.nombre, cuando(item.fecha_programada)].filter(Boolean).join(' · ');
+
             return (
-              <View style={[estilos.tarjeta, !abierto && { opacity: 0.6 }]}>
-                <View style={estilos.fila}>
-                  <Text style={estilos.titulo}>{item.titulo}</Text>
-                  <Text style={[estilos.estado, { backgroundColor: COLOR_ESTADO[item.estado] }]}>
-                    {item.estado}
+              <Pressable
+                onPress={abierto ? () => opciones(item) : undefined}
+                disabled={!abierto}
+                accessibilityRole={abierto ? 'button' : undefined}
+                accessibilityHint={abierto ? 'Muestra las opciones para posponer o cancelar' : undefined}
+                style={({ pressed }) => [
+                  estilos.tarjeta,
+                  urgente && estilos.tarjetaUrgente,
+                  !abierto && estilos.tarjetaCerrada,
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                {/* Bloque de fecha */}
+                <View style={[estilos.fecha, urgente && estilos.fechaUrgente]}>
+                  <Text style={[estilos.fechaMes, urgente && estilos.fechaTextoUrgente]}>
+                    {MESES[fecha.getMonth()].toUpperCase()}
                   </Text>
+                  <Text style={[estilos.fechaDia, urgente && estilos.fechaTextoUrgente]}>{fecha.getDate()}</Text>
                 </View>
 
-                <Text style={estilos.detalle}>{item.mensaje}</Text>
-                {item.id_mascota && (
-                  <Text style={estilos.detalle}>
-                    🐾 {item.id_mascota.nombre} · {item.tipo_recordatorio}
+                <View style={{ flex: 1 }}>
+                  <Text style={estilos.tituloTarjeta} numberOfLines={2}>
+                    {item.titulo}
                   </Text>
-                )}
-                {item.tipo_recordatorio !== 'Tarea General' && (
-                  <Text style={estilos.detalle}>Fecha de la dosis: {soloFecha(item.fecha_evento)}</Text>
-                )}
-                <Text style={estilos.detalle}>Aviso: {fechaHora(item.fecha_programada)}</Text>
+                  <Text style={estilos.detalle} numberOfLines={1}>
+                    {detalle}
+                  </Text>
+                  {item.mensaje && item.mensaje !== item.titulo ? (
+                    <Text style={estilos.mensaje} numberOfLines={1}>
+                      {item.mensaje}
+                    </Text>
+                  ) : null}
+                  {atrasado || item.estado === 'Enviado' || item.estado === 'Pospuesto' || item.estado === 'Cancelado' ? (
+                    <View style={estilos.chips}>
+                      {atrasado ? <ChipEstado texto="Atrasado" tipo="aviso" /> : null}
+                      {item.estado === 'Enviado' ? <ChipEstado texto="Avisado" tipo="neutro" /> : null}
+                      {item.estado === 'Pospuesto' ? <ChipEstado texto="Pospuesto" tipo="neutro" /> : null}
+                      {item.estado === 'Cancelado' ? <ChipEstado texto="Cancelado" tipo="neutro" /> : null}
+                    </View>
+                  ) : null}
+                </View>
 
-                {abierto && (
-                  <View style={estilos.acciones}>
-                    <Pressable style={[estilos.accion, estilos.accionPrincipal]} onPress={() => marcarRealizado(item)}>
-                      <Text style={estilos.accionPrincipalTexto}>✓ Hecho</Text>
-                    </Pressable>
-                    <Pressable style={estilos.accion} onPress={() => posponer(item)}>
-                      <Text style={estilos.accionTexto}>Posponer</Text>
-                    </Pressable>
-                    <Pressable style={estilos.accion} onPress={() => cancelar(item)}>
-                      <Text style={[estilos.accionTexto, { color: '#c62828' }]}>Cancelar</Text>
-                    </Pressable>
+                {/* Botón circular: marcar como hecho (o el estado final si ya está cerrado) */}
+                {abierto ? (
+                  <Pressable
+                    onPress={() => marcarRealizado(item)}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Marcar "${item.titulo}" como hecho`}
+                    style={({ pressed }) => [
+                      estilos.check,
+                      urgente && estilos.checkUrgente,
+                      pressed && { backgroundColor: urgente ? color.alertaSuave : color.marcaSuave },
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      name="check"
+                      size={22}
+                      color={urgente ? color.alerta : color.iconoSuave}
+                    />
+                  </Pressable>
+                ) : (
+                  <View style={[estilos.check, item.estado === 'Realizado' && estilos.checkHecho]}>
+                    <MaterialCommunityIcons
+                      name={item.estado === 'Realizado' ? 'check' : 'close'}
+                      size={22}
+                      color={item.estado === 'Realizado' ? color.blanco : color.iconoSuave}
+                    />
                   </View>
                 )}
-              </View>
+              </Pressable>
             );
           }}
         />
       )}
+
+      {/* Botón flotante: nuevo recordatorio */}
+      <Pressable
+        style={({ pressed }) => [estilos.botonFlotante, pressed && { opacity: 0.9 }]}
+        onPress={() => router.push('/nuevo-recordatorio')}
+        accessibilityRole="button"
+        accessibilityLabel="Nuevo recordatorio"
+      >
+        <MaterialCommunityIcons name="plus" size={22} color={color.blanco} />
+        <Text style={estilos.botonFlotanteTexto}>Nuevo</Text>
+      </Pressable>
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
-  contenedor: { flex: 1, backgroundColor: '#f5f5f5' },
-  botonCabecera: { color: '#2e7d32', fontSize: 16, fontWeight: '600' },
-  seccion: { fontSize: 18, fontWeight: 'bold', marginTop: 8, marginBottom: 8 },
-  tarjeta: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 12 },
-  fila: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  titulo: { fontSize: 17, fontWeight: '600', flex: 1, marginRight: 8 },
-  estado: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
-  detalle: { color: '#555', marginTop: 4 },
-  acciones: { flexDirection: 'row', marginTop: 12 },
-  accion: {
+  pantalla: { flex: 1, backgroundColor: color.fondo },
+
+  encabezado: { paddingHorizontal: espacio.xl, paddingBottom: espacio.xs },
+  titulo: { fontFamily: fuente.titulo, fontSize: 28, color: color.texto },
+  subtitulo: { fontFamily: fuente.seminegrita, fontSize: 15, color: color.textoSuave },
+
+  lista: { paddingHorizontal: espacio.xl, paddingBottom: 100, flexGrow: 1 },
+  seccion: { marginTop: espacio.l, marginBottom: espacio.s },
+  error: { fontFamily: fuente.seminegrita, color: color.error, textAlign: 'center', marginTop: espacio.m },
+
+  tarjeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacio.m,
+    backgroundColor: color.tarjeta,
     borderWidth: 1,
-    borderColor: '#ccc',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginRight: 8,
+    borderColor: color.borde,
+    borderRadius: radio.tarjeta,
+    padding: 14,
+    marginBottom: 10,
   },
-  accionTexto: { color: '#333', fontWeight: '500' },
-  accionPrincipal: { backgroundColor: '#2e7d32', borderColor: '#2e7d32' },
-  accionPrincipalTexto: { color: '#fff', fontWeight: '600' },
-  vacio: { textAlign: 'center', color: '#777', marginTop: 40, paddingHorizontal: 16 },
-  error: { color: '#c62828', textAlign: 'center', marginBottom: 12 },
+  // Urgente: borde naranja de 2 px (el padding baja 1 para que la tarjeta no "salte")
+  tarjetaUrgente: { borderWidth: 2, borderColor: color.alerta, padding: 13 },
+  tarjetaCerrada: { opacity: 0.7 },
+
+  fecha: {
+    width: 52,
+    alignItems: 'center',
+    backgroundColor: color.neutroSuave,
+    borderRadius: 12,
+    paddingVertical: 6,
+  },
+  fechaUrgente: { backgroundColor: color.alertaSuave },
+  fechaMes: { fontFamily: fuente.titulo, fontSize: 11, color: color.textoMedio },
+  fechaDia: { fontFamily: fuente.titulo, fontSize: 22, lineHeight: 24, color: color.textoMedio },
+  fechaTextoUrgente: { color: color.alertaTexto },
+
+  tituloTarjeta: { fontFamily: fuente.titulo, fontSize: 16, color: color.texto },
+  detalle: { fontFamily: fuente.texto, fontSize: 14, color: color.textoMedio, marginTop: 1 },
+  mensaje: { fontFamily: fuente.texto, fontSize: 13, color: color.textoSuave, marginTop: 1 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+
+  check: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: '#CFC8B8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkUrgente: { borderColor: color.alerta },
+  checkHecho: { backgroundColor: color.marca, borderColor: color.marca },
+
+  vacio: { alignItems: 'center', paddingTop: 48, paddingHorizontal: espacio.l },
+  vacioIcono: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: color.marcaSuave,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: espacio.l,
+  },
+  vacioTitulo: { fontFamily: fuente.titulo, fontSize: 18, color: color.texto, textAlign: 'center' },
+  vacioTexto: {
+    fontFamily: fuente.texto,
+    fontSize: 15,
+    lineHeight: 21,
+    color: color.textoSuave,
+    textAlign: 'center',
+    marginTop: espacio.s,
+  },
+
+  botonFlotante: {
+    position: 'absolute',
+    right: espacio.xl,
+    bottom: espacio.xl,
+    height: 56,
+    paddingLeft: 18,
+    paddingRight: 22,
+    borderRadius: radio.pildora,
+    backgroundColor: color.marca,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    ...sombraFlotante,
+  },
+  botonFlotanteTexto: { fontFamily: fuente.titulo, fontSize: 16, color: color.blanco },
 });
