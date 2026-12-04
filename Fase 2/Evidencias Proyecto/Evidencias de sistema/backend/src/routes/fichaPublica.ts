@@ -33,7 +33,25 @@ function edad(nacimiento: Date): string {
   return `${anios} ${anios === 1 ? 'año' : 'años'}`;
 }
 
-function pagina(titulo: string, cuerpo: string): string {
+// Íconos de trazo (sin emojis), del mismo estilo que la app
+const TRAZO =
+  'width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+const ICONO = {
+  telefono: `<svg ${TRAZO}><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>`,
+  ubicacion: `<svg ${TRAZO}><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>`,
+  hospital: `<svg ${TRAZO}><path d="M3 21h18M5 21V8l7-5 7 5v13M12 10v6M9 13h6"/></svg>`,
+  alerta: `<svg ${TRAZO}><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>`,
+  huella: (tamano: number, color: string) =>
+    `<svg width="${tamano}" height="${tamano}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 13.5c-3 0-5 2.6-5 4.6c0 1.5 1.2 2 2.5 2c1 0 1.6-.5 2.5-.5s1.5.5 2.5.5c1.3 0 2.5-.5 2.5-2c0-2-2-4.6-5-4.6z"/><circle cx="5.5" cy="10.5" r="1.8"/><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="18.5" cy="10.5" r="1.8"/></svg>`,
+};
+
+// "30 de noviembre" (hora de Chile)
+function fechaEnPalabras(d: Date): string {
+  return new Date(d).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', timeZone: 'America/Santiago' });
+}
+
+// Página base (diseño Pasaporte). "banda" es la franja de color de arriba (opcional).
+function pagina(titulo: string, cuerpo: string, banda = ''): string {
   return `<!doctype html>
 <html lang="es">
 <head>
@@ -41,35 +59,65 @@ function pagina(titulo: string, cuerpo: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${esc(titulo)} · PetPass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
+  :root { --marca:#2E7D32; --marca-suave:#E8F5E9; --alerta:#C2410C; --alerta-suave:#FFE9D6; --alerta-fondo:#FFF4EC;
+          --alerta-texto:#8A3B00; --papel:#FAF6EE; --tinta:#1F2A24; --medio:#4A4943; --suave:#6B6A60;
+          --borde:#E8E1D3; --separador:#EFEAE0; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, system-ui, Roboto, sans-serif; background: #f5f5f5; color: #222; }
-  main { max-width: 480px; margin: 0 auto; padding: 16px; }
-  .tarjeta { background: #fff; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  body { margin: 0; font-family: 'Nunito', system-ui, -apple-system, Roboto, sans-serif; color: var(--tinta); background: #fff; }
+  .banda { background: var(--alerta); color: #fff; text-align: center; padding: 28px 20px 18px; }
+  .banda.verde { background: var(--marca); }
+  .banda h1 { margin: 0; font-size: 28px; font-weight: 900; }
+  .banda p { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--alerta-suave); }
+  .banda.verde p { color: var(--marca-suave); }
+  main { max-width: 480px; margin: 0 auto; padding: 16px 20px 0; }
+  .perfil { display: flex; gap: 14px; align-items: center; }
+  .perfil .foto { width: 110px; height: 110px; border-radius: 24px; object-fit: cover; background: #E3E8DE;
+                  display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .perfil h2 { margin: 0; font-size: 30px; font-weight: 900; line-height: 1.05; }
+  .perfil p { margin: 4px 0 0; font-size: 15px; color: var(--medio); line-height: 1.35; }
+  .alerta { display: flex; gap: 10px; margin-top: 14px; background: var(--alerta-fondo); border: 2px solid var(--alerta);
+            border-radius: 16px; padding: 12px 14px; color: var(--alerta-texto); font-size: 15px; line-height: 1.4; }
+  .alerta strong { display: block; font-weight: 800; }
+  .alerta ul { margin: 2px 0 0; padding-left: 18px; }
+  .cita { margin: 12px 0 0; background: var(--papel); border-radius: 14px; padding: 12px 14px; font-size: 15px;
+          color: var(--medio); line-height: 1.4; }
+  .cita .quien { color: var(--suave); }
+  .cita .detalle { display: block; margin-top: 6px; font-size: 13px; color: var(--suave); }
+  .acciones { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 56px;
+         border-radius: 999px; font-family: inherit; font-weight: 800; font-size: 17px; text-decoration: none; cursor: pointer; }
+  .btn-principal { background: var(--marca); color: #fff; border: none; }
+  .btn-contorno { background: #fff; color: var(--marca); border: 2px solid var(--marca); height: 52px; font-size: 16px; }
+  .btn-enlace { height: 44px; background: none; border: none; color: var(--tinta); font-size: 15px; text-decoration: underline; }
+  .btn:disabled { opacity: 0.6; }
+  .estado { text-align: center; color: var(--suave); font-size: 14px; margin: 0; }
+  .seccion { margin-top: 18px; }
+  .seccion h3 { margin: 0 0 8px; font-size: 13px; font-weight: 800; letter-spacing: 1px; color: var(--suave); text-transform: uppercase; }
+  .seccion ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--borde); border-radius: 16px; }
+  .seccion li { padding: 10px 14px; font-size: 15px; border-top: 1px solid var(--separador); }
+  .seccion li:first-child { border-top: none; }
+  .seccion li span { color: var(--suave); font-size: 13px; }
+  .pie { display: flex; gap: 10px; align-items: center; margin-top: 24px; padding: 14px 0 28px;
+         border-top: 1px solid var(--separador); font-size: 12px; color: var(--suave); line-height: 1.35; }
+  .pie .logo { width: 30px; height: 30px; border-radius: 50%; background: var(--marca); display: flex;
+               align-items: center; justify-content: center; flex-shrink: 0; }
+  .pie b { color: var(--marca); }
+  /* Páginas simples: "Medalla no encontrada" y "Afiche no disponible" */
+  .tarjeta { background: var(--papel); border-radius: 18px; padding: 20px; margin-top: 24px; }
   .cabecera { text-align: center; }
-  .foto { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; background: #e8f5e9;
-          display: flex; align-items: center; justify-content: center; font-size: 56px; margin: 0 auto 8px; }
-  h1 { margin: 4px 0; font-size: 28px; }
-  .sub { color: #666; margin: 2px 0; }
-  .perdido { background: #c62828; color: #fff; }
-  .perdido h2 { margin: 0 0 8px; }
-  .perdido .detalle { color: #ffebee; font-size: 14px; margin-top: 8px; }
-  .aviso { background: #e8f5e9; color: #1b5e20; text-align: center; }
-  .boton { display: block; text-align: center; text-decoration: none; background: #2e7d32; color: #fff;
-           font-size: 18px; font-weight: 600; padding: 16px; border-radius: 12px; margin-top: 10px; }
-  .boton.secundario { background: #fff; color: #2e7d32; border: 2px solid #2e7d32; }
-  button.boton { width: 100%; border: none; cursor: pointer; font-family: inherit; }
-  button.boton:disabled { opacity: 0.6; }
-  .estado { text-align: center; color: #555; font-size: 14px; margin: 10px 0 0; }
-  .critica { background: #fff3e0; border-left: 6px solid #e65100; }
-  .critica h2 { color: #e65100; }
-  h2 { font-size: 18px; margin: 0 0 8px; }
-  ul { margin: 0; padding-left: 20px; }
-  li { margin: 4px 0; }
-  .pie { text-align: center; color: #999; font-size: 12px; margin: 20px 0; }
+  .cabecera .foto { width: 96px; height: 96px; border-radius: 50%; background: var(--marca-suave); display: flex;
+                    align-items: center; justify-content: center; font-size: 48px; margin: 0 auto 8px; }
+  .cabecera h1 { margin: 4px 0; font-size: 24px; font-weight: 900; }
+  .sub { color: var(--suave); margin: 2px 0; }
 </style>
 </head>
-<body><main>${cuerpo}<p class="pie">Ficha de emergencia · PetPass</p></main></body>
+<body>${banda}<main>${cuerpo}
+<footer class="pie"><span class="logo">${ICONO.huella(16, '#fff')}</span>
+<span><b>PetPass</b> · Solo se muestran los datos que su familia eligió compartir.</span></footer>
+</main></body>
 </html>`;
 }
 
@@ -210,44 +258,51 @@ fichaPublicaRouter.get('/e/:token', async (req, res) => {
       .sort((a, b) => new Date(b.fecha_evento).getTime() - new Date(a.fecha_evento).getTime())
       .slice(0, 5);
 
-  let cuerpo = '';
+const descripcion = [mascota.especie, raza?.nombre, edad(mascota.fecha_nacimiento)].filter(Boolean).join(' · ');
 
-  // Cabecera: foto, nombre, especie y raza, edad
-  cuerpo += `<div class="tarjeta cabecera">
-        ${foto
+  // Franja de arriba: naranja si está perdida (HU21 y HU34), verde si no
+  const banda = alerta
+    ? `<header class="banda"><h1>¡Hola! Me perdí</h1>
+       <p>Mi familia me busca desde el ${esc(fechaEnPalabras(alerta.fecha_inicio))}</p></header>`
+    : `<header class="banda verde"><h1>¿Me encontraste?</h1><p>Por favor avisa a mi familia. ¡Gracias!</p></header>`;
+
+  // Foto, nombre, especie, raza y edad (HU21)
+  let cuerpo = `<section class="perfil">
+    ${foto
       ? `<img class="foto" src="${esc(foto)}" alt="Foto de ${esc(mascota.nombre)}">`
-      : `<div class="foto">🐾</div>`}
-    <h1>${esc(mascota.nombre)}</h1>
-    <p class="sub">${esc(mascota.especie)}${raza ? ` · ${esc(raza.nombre)}` : ''}</p>
-    <p class="sub">${esc(edad(mascota.fecha_nacimiento))}</p>
-  </div>`;
+      : `<div class="foto">${ICONO.huella(52, '#4E6B50')}</div>`}
+    <div><h2>Soy ${esc(mascota.nombre)}</h2><p>${esc(descripcion)}</p></div>
+  </section>`;
 
-  // HU21 y HU34: si está extraviada, el mensaje de la alerta ACTIVA
+  // HU24 y HU23: condiciones críticas SIEMPRE; alergias solo si el tutor las dejó visibles
+  const criticas = mascota.condiciones_criticas ?? [];
+  const alergiasVisibles = vis.alergias ? (mascota.alergias ?? []) : [];
+  if (criticas.length || alergiasVisibles.length) {
+    cuerpo += `<div class="alerta" role="note">${ICONO.alerta}<div>
+      <strong>Importante para mi salud</strong><ul>
+      ${criticas.map((c) => `<li>${esc(c)}</li>`).join('')}
+      ${alergiasVisibles.map((a) => `<li>Alergia: ${esc(a)}</li>`).join('')}
+      </ul></div></div>`;
+  }
+
+  // HU34: el mensaje de la familia (solo con la alerta ACTIVA)
   if (alerta) {
-    cuerpo += `<div class="tarjeta perdido">
-      <h2>🚨 ¡Estoy perdido/a!</h2>
-      <p>${esc(alerta.mensaje)}</p>
-      ${alerta.ultima_ubicacion ? `<p class="detalle">Última vez visto/a: ${esc(alerta.ultima_ubicacion)}</p>` : ''}
-      <p class="detalle">Reportado el ${fecha(alerta.fecha_inicio)}</p>
-    </div>`;
-  } else {
-    cuerpo += `<div class="tarjeta aviso">Si me encontraste, por favor contacta a mi familia. ¡Gracias!</div>`;
+    cuerpo += `<blockquote class="cita">“${esc(alerta.mensaje)}” <span class="quien">— su familia</span>
+      ${alerta.ultima_ubicacion ? `<span class="detalle">Última vez visto/a: ${esc(alerta.ultima_ubicacion)}</span>` : ''}
+    </blockquote>`;
   }
 
-  // HU21 y HU04: botón de llamar (ambos números, solo si el teléfono es visible)
+  // Botones: llamar (HU21 y HU04, solo si el teléfono es visible), compartir ubicación y veterinaria cercana
+  cuerpo += `<div class="acciones">`;
   if (vis.telefono && tutor?.telefono) {
-    cuerpo += `<div class="tarjeta">
-      <a class="boton" href="tel:${esc(tutor.telefono)}">📞 Llamar a mi familia</a>
-      ${tutor.contacto_alterno
-        ? `<a class="boton secundario" href="tel:${esc(tutor.contacto_alterno)}">📞 Contacto alterno</a>`
-        : ''}
-    </div>`;
+    cuerpo += `<a class="btn btn-principal" href="tel:${esc(tutor.telefono)}">${ICONO.telefono}Llamar a mi familia</a>`;
+    if (tutor.contacto_alterno) {
+      cuerpo += `<a class="btn btn-contorno" href="tel:${esc(tutor.contacto_alterno)}">${ICONO.telefono}Contacto alterno</a>`;
+    }
   }
-
-  // Recta final: compartir la ubicación con el tutor (solo si la persona toca el botón y da permiso)
-  cuerpo += `<div class="tarjeta">
-    <button class="boton" id="btnUbicacion" type="button">📍 Compartir mi ubicación con su familia</button>
+  cuerpo += `<button class="btn btn-contorno" id="btnUbicacion" type="button">${ICONO.ubicacion}Compartir mi ubicación</button>
     <p class="estado" id="estadoUbicacion">Solo se envía si tocas el botón y das permiso.</p>
+    <a class="btn btn-enlace" href="https://www.google.com/maps/search/veterinaria+de+urgencia" target="_blank" rel="noopener">${ICONO.hospital}Veterinaria de urgencia cercana</a>
   </div>
   <script>
   (function () {
@@ -289,38 +344,25 @@ fichaPublicaRouter.get('/e/:token', async (req, res) => {
   })();
   </script>`;
 
-  // HU24 y HU23: condiciones críticas, SIEMPRE visibles
-  if (mascota.condiciones_criticas?.length) {
-    cuerpo += `<div class="tarjeta critica"><h2>⚠️ Condiciones importantes</h2><ul>
-      ${mascota.condiciones_criticas.map((c) => `<li>${esc(c)}</li>`).join('')}
-    </ul></div>`;
-  }
-
-  // HU24: lo demás, solo si el tutor lo marcó como público
-  if (vis.alergias && mascota.alergias?.length) {
-    cuerpo += `<div class="tarjeta critica"><h2>Alergias</h2><ul>
-      ${mascota.alergias.map((a) => `<li>${esc(a)}</li>`).join('')}
-    </ul></div>`;
-  }
-
+  // HU24: tratamientos y vacunas, solo si el tutor los marcó como públicos
   const tratamientos = recientes(['Tratamiento', 'Receta']);
   if (vis.tratamientos && tratamientos.length) {
-    cuerpo += `<div class="tarjeta"><h2>💊 Tratamientos recientes</h2><ul>
+    cuerpo += `<section class="seccion"><h3>Tratamientos recientes</h3><ul>
       ${tratamientos
-        .map((t) => `<li>${esc(t.nombre)}${t.dosis ? ` · ${esc(t.dosis)}` : ''} (${fecha(t.fecha_evento)})</li>`)
+        .map((t) => `<li>${esc(t.nombre)}${t.dosis ? ` · ${esc(t.dosis)}` : ''} <span>· ${fecha(t.fecha_evento)}</span></li>`)
         .join('')}
-    </ul></div>`;
+    </ul></section>`;
   }
 
   const vacunas = recientes(['Vacuna']);
   if (vis.vacunas && vacunas.length) {
-    cuerpo += `<div class="tarjeta"><h2>💉 Vacunas</h2><ul>
-      ${vacunas.map((v) => `<li>${esc(v.nombre)} (${fecha(v.fecha_evento)})</li>`).join('')}
-    </ul></div>`;
+    cuerpo += `<section class="seccion"><h3>Vacunas</h3><ul>
+      ${vacunas.map((v) => `<li>${esc(v.nombre)} <span>· ${fecha(v.fecha_evento)}</span></li>`).join('')}
+    </ul></section>`;
   }
 
   // HU24 y HU23: nunca se muestran el correo ni los documentos escaneados (simplemente no se consultan)
-  res.send(pagina(mascota.nombre, cuerpo));
+  res.send(pagina(mascota.nombre, cuerpo, banda));
 });
 
 // Recta final: quien escaneó la medalla comparte su ubicación con el tutor (botón de la ficha). Sin login.
