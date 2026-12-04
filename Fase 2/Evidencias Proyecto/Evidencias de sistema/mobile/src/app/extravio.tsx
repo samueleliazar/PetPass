@@ -1,19 +1,11 @@
 import { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  ScrollView,
-  Alert,
-  Linking,
-} from 'react-native';
+import { View, Text, Image, Pressable, StyleSheet, ActivityIndicator, KeyboardAvoidingView, ScrollView, Alert, Linking } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { api, borrarToken, ErrorApi } from '../api';
-import { colores, espacio, radio } from '../tema';
+import { color, espacio, fuente, radio, texto as tipografia } from '../tema';
+import { Campo } from '../componentes/Campo';
+import { Boton } from '../componentes/Boton';
 
 type Alerta = {
   _id: string;
@@ -44,6 +36,7 @@ export default function Extravio() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [nombreMascota, setNombreMascota] = useState('');
+  const [foto, setFoto] = useState<string | null>(null);
   const [alertas, setAlertas] = useState<Alerta[]>([]);
   const [mensaje, setMensaje] = useState('');
   const [ubicacion, setUbicacion] = useState('');
@@ -79,7 +72,7 @@ export default function Extravio() {
 
   useEffect(() => {
     Promise.all([
-      api<{ nombre: string }>(`/mascotas/${id}`),
+      api<{ nombre: string; foto_temporal?: string | null }>(`/mascotas/${id}`),
       api<Alerta[]>(`/mascotas/${id}/extravios`),
       // Afiche: necesita la medalla, porque su QR lleva a la ficha de emergencia.
       // Si esta consulta falla, la pantalla igual funciona (solo no se ofrece el afiche).
@@ -87,6 +80,7 @@ export default function Extravio() {
     ])
       .then(([ficha, lista, medalla]) => {
         setNombreMascota(ficha.nombre);
+        setFoto(ficha.foto_temporal ?? null);
         setAlertas(lista);
         if (medalla?.activa && medalla.url_emergencia) {
           setUrlAfiche(`${medalla.url_emergencia.split('?')[0]}/afiche`);
@@ -185,6 +179,7 @@ export default function Extravio() {
       },
     ]);
   }
+
   // Afiche "SE BUSCA": se abre en el navegador, donde se puede imprimir o compartir
   async function abrirAfiche() {
     if (!urlAfiche) return;
@@ -196,10 +191,10 @@ export default function Extravio() {
   }
 
   if (cargando) {
-    return <ActivityIndicator size="large" color={colores.peligro} style={{ marginTop: 40 }} />;
+    return <ActivityIndicator size="large" color={color.alerta} style={{ marginTop: 40 }} />;
   }
 
-  const desactivado = guardando || !hayCambios;
+  const textoBoton = !activa ? 'Activar modo extravío' : hayCambios ? 'Actualizar aviso' : 'Sin cambios';
 
   return (
     <KeyboardAvoidingView style={estilos.pantalla} behavior="padding">
@@ -208,116 +203,129 @@ export default function Extravio() {
       <ScrollView contentContainerStyle={estilos.contenedor} keyboardShouldPersistTaps="handled">
         {activa && (
           <View style={estilos.banner}>
-            <Text style={estilos.bannerTitulo}>🚨 {nombreMascota} está reportada como extraviada</Text>
-            <Text style={estilos.bannerDetalle}>Desde: {fechaHora(activa.fecha_inicio)}</Text>
-            {activa.fecha_actualizacion ? (
-              <Text style={estilos.bannerDetalle}>
-                Mensaje actualizado: {fechaHora(activa.fecha_actualizacion)}
-              </Text>
-            ) : null}
+            <MaterialCommunityIcons name="map-marker-alert-outline" size={26} color={color.blanco} />
+            <View style={{ flex: 1 }}>
+              <Text style={estilos.bannerTitulo}>{nombreMascota} está reportada como extraviada</Text>
+              <Text style={estilos.bannerDetalle}>Desde el {fechaHora(activa.fecha_inicio)}</Text>
+              {activa.fecha_actualizacion ? (
+                <Text style={estilos.bannerDetalle}>Mensaje actualizado: {fechaHora(activa.fecha_actualizacion)}</Text>
+              ) : null}
+            </View>
           </View>
         )}
 
-        <View style={estilos.tarjeta}>
-          <Text style={estilos.etiqueta}>Mensaje para quien la encuentre</Text>
-          <Text style={estilos.ayuda}>
-            Se mostrará en la ficha de emergencia mientras el aviso esté activo.
-          </Text>
-          <TextInput
-            style={[estilos.input, estilos.inputMultilinea, !!errores.mensaje && estilos.inputError]}
-            placeholder="Ej: Es muy asustadizo, no lo persigas. Llama al número de la ficha."
-            placeholderTextColor={colores.textoTenue}
-            value={mensaje}
-            onChangeText={(v) => {
-              setMensaje(v);
-              limpiar('mensaje');
-            }}
-            multiline
-            maxLength={LARGO_MAXIMO}
-          />
-          <View style={estilos.filaAyuda}>
-            <Text style={estilos.errorCampo}>{errores.mensaje ?? ''}</Text>
-            <Text style={estilos.contador}>
-              {mensaje.length}/{LARGO_MAXIMO}
-            </Text>
-          </View>
+        <Campo
+          etiqueta="¿Dónde la viste por última vez? (opcional)"
+          placeholder="Ej: Plaza de Armas, Concepción"
+          value={ubicacion}
+          onChangeText={(v) => {
+            setUbicacion(v);
+            limpiar('ubicacion');
+          }}
+          maxLength={MAX_UBICACION}
+          error={errores.ubicacion}
+        />
 
-          <Text style={[estilos.etiqueta, { marginTop: espacio.m }]}>Última ubicación (opcional)</Text>
-          <TextInput
-            style={[estilos.input, !!errores.ubicacion && estilos.inputError]}
-            placeholder="Ej: Plaza de Armas, Concepción"
-            placeholderTextColor={colores.textoTenue}
-            value={ubicacion}
-            onChangeText={(v) => {
-              setUbicacion(v);
-              limpiar('ubicacion');
-            }}
-            maxLength={MAX_UBICACION}
-          />
-          {errores.ubicacion ? <Text style={estilos.errorCampo}>{errores.ubicacion}</Text> : null}
+        <Campo
+          etiqueta="Mensaje para quien la encuentre"
+          placeholder="Ej: Es muy asustadizo, no lo persigas. Llama al número de la ficha."
+          value={mensaje}
+          onChangeText={(v) => {
+            setMensaje(v);
+            limpiar('mensaje');
+          }}
+          multiline
+          maxLength={LARGO_MAXIMO}
+          error={errores.mensaje}
+          ayuda={`Se muestra en la ficha de emergencia mientras el aviso esté activo · ${mensaje.length}/${LARGO_MAXIMO}`}
+        />
 
-          {errorGeneral ? <Text style={estilos.errorGeneral}>{errorGeneral}</Text> : null}
+        {/* El teléfono visible se configura en Privacidad (no se duplica aquí) */}
+        <Pressable
+          style={({ pressed }) => [estilos.filaPrivacidad, pressed && { opacity: 0.8 }]}
+          onPress={() => router.push({ pathname: '/privacidad', params: { id } })}
+          accessibilityRole="button"
+        >
+          <MaterialCommunityIcons name="shield-lock-outline" size={22} color={color.marca} />
+          <Text style={estilos.filaPrivacidadTexto}>Qué datos se ven en la ficha (teléfono, alergias…)</Text>
+          <MaterialCommunityIcons name="chevron-right" size={22} color={color.iconoSuave} />
+        </Pressable>
 
-          <Pressable
-            style={[estilos.boton, desactivado && estilos.botonDesactivado]}
-            onPress={guardar}
-            disabled={desactivado}
-          >
-            {guardando ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={estilos.textoBoton}>
-                {!activa ? 'Reportar extravío' : hayCambios ? 'Actualizar aviso' : 'Sin cambios'}
-              </Text>
-            )}
-          </Pressable>
-
-          {activa && (
-            <Pressable
-              style={[estilos.botonEncontrada, cerrando && estilos.botonDesactivado]}
-              onPress={confirmarEncontrada}
-              disabled={cerrando}
-            >
-              {cerrando ? (
-                <ActivityIndicator color="#fff" />
+        {/* Vista previa del afiche */}
+        <Text style={[tipografia.seccion, estilos.tituloSeccion]}>Afiche automático</Text>
+        <View style={estilos.mesa}>
+          <View style={estilos.afiche}>
+            <Text style={estilos.aficheFranja}>SE BUSCA</Text>
+            <View style={estilos.aficheFoto}>
+              {foto ? (
+                <Image source={{ uri: foto }} style={StyleSheet.absoluteFill} resizeMode="cover" />
               ) : (
-                <Text style={estilos.botonEncontradaTexto}>🏠 ¡La encontré!</Text>
+                <MaterialCommunityIcons name="paw" size={40} color="#4E6B50" />
               )}
-            </Pressable>
-          )}
-        </View>
-        {activa && (
-          <View style={estilos.tarjeta}>
-            <Text style={estilos.etiqueta}>🖨️ Afiche "SE BUSCA"</Text>
-            {urlAfiche ? (
-              <>
-                <Text style={estilos.ayuda}>
-                  Con la foto, tu mensaje, tu teléfono (si es visible) y un QR a su ficha. Se abre en el
-                  navegador para imprimirlo o compartirlo.
+            </View>
+            <View style={estilos.aficheCuerpo}>
+              <View style={{ flex: 1 }}>
+                <Text style={estilos.aficheNombre} numberOfLines={1}>
+                  {nombreMascota.toUpperCase()}
                 </Text>
-                <Pressable style={estilos.botonAfiche} onPress={abrirAfiche}>
-                  <Text style={estilos.botonAficheTexto}>Ver afiche</Text>
-                </Pressable>
-              </>
-            ) : (
-              <Text style={estilos.ayuda}>
-                Para generar el afiche con QR, primero vincula una medalla a {nombreMascota}.
-              </Text>
-            )}
-          </View>
-        )}
-        {anteriores.length > 0 && (
-          <View style={estilos.tarjeta}>
-            <Text style={estilos.etiqueta}>Extravíos anteriores</Text>
-            {anteriores.map((a) => (
-              <View key={a._id} style={estilos.anterior}>
-                <Text style={estilos.anteriorFecha}>
-                  {fechaHora(a.fecha_inicio)} → {fechaHora(a.fecha_cierre)}
+                <Text style={estilos.aficheTexto} numberOfLines={3}>
+                  {mensaje.trim() || 'Tu mensaje aparecerá aquí.'}
+                  {ubicacion.trim() ? ` Visto en ${ubicacion.trim()}.` : ''}
                 </Text>
-                <Text style={estilos.anteriorMensaje}>{a.mensaje}</Text>
+                <Text style={estilos.aficheAvisar}>Escanea para avisar</Text>
               </View>
-            ))}
+              <MaterialCommunityIcons name="qrcode" size={52} color={color.texto} />
+            </View>
           </View>
+        </View>
+        <Text style={estilos.notaAfiche}>
+          {!urlAfiche
+            ? `Para generar el afiche con QR, primero vincula una medalla a ${nombreMascota}.`
+            : activa
+              ? 'Ábrelo para imprimirlo, guardarlo como PDF o compartirlo.'
+              : 'Estará disponible apenas actives el modo extravío.'}
+        </Text>
+
+        {errorGeneral ? <Text style={estilos.errorGeneral}>{errorGeneral}</Text> : null}
+
+        {/* Acciones */}
+        <View style={estilos.acciones}>
+          <Boton
+            texto={textoBoton}
+            variante="alerta"
+            icono={activa ? 'content-save-outline' : 'map-marker-alert-outline'}
+            onPress={guardar}
+            cargando={guardando}
+            desactivado={!hayCambios}
+          />
+          {activa && urlAfiche ? (
+            <Boton texto="Ver afiche" variante="contorno" icono="file-download-outline" onPress={abrirAfiche} />
+          ) : null}
+          {activa ? (
+            <Boton
+              texto="¡La encontré!"
+              variante="principal"
+              icono="home-heart"
+              onPress={confirmarEncontrada}
+              cargando={cerrando}
+            />
+          ) : null}
+        </View>
+
+        {anteriores.length > 0 && (
+          <>
+            <Text style={[tipografia.seccion, estilos.tituloSeccion]}>Extravíos anteriores</Text>
+            <View style={estilos.tarjeta}>
+              {anteriores.map((a, i) => (
+                <View key={a._id} style={[estilos.anterior, i > 0 && estilos.anteriorBorde]}>
+                  <Text style={estilos.anteriorFecha}>
+                    {fechaHora(a.fecha_inicio)} → {fechaHora(a.fecha_cierre)}
+                  </Text>
+                  <Text style={estilos.anteriorMensaje}>{a.mensaje}</Text>
+                </View>
+              ))}
+            </View>
+          </>
         )}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -325,61 +333,84 @@ export default function Extravio() {
 }
 
 const estilos = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: colores.fondo },
-  contenedor: { padding: espacio.l, paddingBottom: 48 },
-  banner: { backgroundColor: colores.peligro, borderRadius: radio.m, padding: espacio.l, marginBottom: espacio.l },
-  bannerTitulo: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
-  bannerDetalle: { color: colores.peligroClaro, marginTop: espacio.xs },
-  tarjeta: {
-    backgroundColor: colores.superficie,
-    borderRadius: radio.m,
-    padding: espacio.l,
+  pantalla: { flex: 1, backgroundColor: color.fondo },
+  contenedor: { paddingHorizontal: espacio.xl, paddingTop: espacio.s, paddingBottom: 48 },
+
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacio.m,
+    backgroundColor: color.alerta,
+    borderRadius: radio.medio,
+    padding: 14,
     marginBottom: espacio.l,
   },
-  etiqueta: { fontSize: 15, fontWeight: '600', color: colores.texto, marginBottom: espacio.xs },
-  ayuda: { color: colores.textoSecundario, fontSize: 13, marginBottom: espacio.s },
-  input: {
+  bannerTitulo: { fontFamily: fuente.titulo, fontSize: 15, color: color.blanco },
+  bannerDetalle: { fontFamily: fuente.texto, fontSize: 13, color: color.alertaSuave, marginTop: 2 },
+
+  filaPrivacidad: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacio.m,
+    backgroundColor: color.tarjeta,
     borderWidth: 1,
-    borderColor: colores.borde,
-    borderRadius: radio.m,
-    padding: 14,
-    fontSize: 16,
-    color: colores.texto,
-    backgroundColor: colores.superficie,
+    borderColor: color.borde,
+    borderRadius: radio.medio,
+    paddingVertical: espacio.m,
+    paddingHorizontal: 14,
   },
-  inputMultilinea: { minHeight: 100, textAlignVertical: 'top' },
-  inputError: { borderColor: colores.peligro },
-  filaAyuda: { flexDirection: 'row', justifyContent: 'space-between' },
-  errorCampo: { color: colores.peligro, fontSize: 13, marginTop: espacio.xs, flexShrink: 1 },
-  contador: { color: colores.textoTenue, fontSize: 12, marginTop: espacio.xs, marginLeft: espacio.s },
-  errorGeneral: { color: colores.peligro, marginTop: espacio.m, textAlign: 'center' },
-  boton: {
-    backgroundColor: colores.peligro,
-    padding: 16,
-    borderRadius: radio.m,
-    alignItems: 'center',
-    marginTop: espacio.l,
+  filaPrivacidadTexto: { flex: 1, fontFamily: fuente.negrita, fontSize: 14, color: color.texto },
+
+  tituloSeccion: { marginTop: espacio.xl, marginBottom: espacio.s },
+
+  // Mini afiche sobre una "mesa"
+  mesa: { backgroundColor: color.segmento, borderRadius: radio.tarjeta, padding: 14, alignItems: 'center' },
+  afiche: {
+    width: 220,
+    backgroundColor: color.blanco,
+    borderRadius: 6,
+    overflow: 'hidden',
+    transform: [{ rotate: '-1.5deg' }],
+    shadowColor: '#1F2A24',
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
   },
-  botonDesactivado: { opacity: 0.5 },
-  textoBoton: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  botonEncontrada: {
-    backgroundColor: colores.primario,
-    padding: 16,
-    borderRadius: radio.m,
-    alignItems: 'center',
-    marginTop: espacio.m,
+  aficheFranja: {
+    backgroundColor: color.alerta,
+    color: color.blanco,
+    textAlign: 'center',
+    fontFamily: fuente.titulo,
+    fontSize: 26,
+    letterSpacing: 2,
+    paddingVertical: 6,
   },
-  botonEncontradaTexto: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  botonAfiche: {
-    borderWidth: 2,
-    borderColor: colores.peligro,
-    padding: 14,
-    borderRadius: radio.m,
-    alignItems: 'center',
+  aficheFoto: { height: 92, backgroundColor: '#E3E8DE', alignItems: 'center', justifyContent: 'center' },
+  aficheCuerpo: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8 },
+  aficheNombre: { fontFamily: fuente.titulo, fontSize: 20, color: color.texto },
+  aficheTexto: { fontFamily: fuente.texto, fontSize: 11, lineHeight: 14, color: color.textoMedio, marginTop: 2 },
+  aficheAvisar: { fontFamily: fuente.titulo, fontSize: 11, color: color.marca, marginTop: 3 },
+  notaAfiche: {
+    fontFamily: fuente.texto,
+    fontSize: 13,
+    color: color.textoSuave,
+    textAlign: 'center',
     marginTop: espacio.s,
   },
-  botonAficheTexto: { color: colores.peligro, fontSize: 16, fontWeight: '600' },  
-  anterior: { borderTopWidth: 1, borderTopColor: colores.borde, paddingTop: espacio.s, marginTop: espacio.s },
-  anteriorFecha: { color: colores.textoSecundario, fontSize: 13 },
-  anteriorMensaje: { color: colores.texto, marginTop: 2 },
+
+  errorGeneral: { fontFamily: fuente.seminegrita, color: color.error, textAlign: 'center', marginTop: espacio.l },
+  acciones: { gap: 10, marginTop: espacio.l },
+
+  tarjeta: {
+    backgroundColor: color.tarjeta,
+    borderWidth: 1,
+    borderColor: color.borde,
+    borderRadius: radio.tarjeta,
+    paddingHorizontal: 14,
+  },
+  anterior: { paddingVertical: espacio.m },
+  anteriorBorde: { borderTopWidth: 1, borderTopColor: color.separador },
+  anteriorFecha: { fontFamily: fuente.negrita, fontSize: 13, color: color.textoSuave },
+  anteriorMensaje: { fontFamily: fuente.texto, fontSize: 14, color: color.texto, marginTop: 2 },
 });
